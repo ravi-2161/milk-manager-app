@@ -58,7 +58,7 @@ fun PaymentsScreen(viewModel: MainViewModel) {
         EmptyState(
             L(
                 "No consumers added yet. Add a member first.",
-                "இன்னும் உறுப்பினர்கள் à®šà¯‡à®°à¯à®•à¯à®•à®ªà¯à®ªà®Ÿà®µà®¿à®²à¯à®²à¯ˆ. முதலில் à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®š் à®šேர்க்கவும்.",
+                "இன்னும் உறுப்பினர்கள் சேர்க்கப்படவில்லை. முதலில் உறுப்பினரைச் சேர்க்கவும்.",
             )
         )
         return
@@ -69,7 +69,7 @@ fun PaymentsScreen(viewModel: MainViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { SectionTitle(L("Balance by member", "உறுப்பினர் வாரியாக à®¨à®¿à®²à¯à®µà¯ˆ")) }
+        item { SectionTitle(L("Balance by member", "உறுப்பினர் வாரியாக நிலுவை")) }
         items(dues, key = { it.first.id }) { (consumer, due) ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -83,7 +83,7 @@ fun PaymentsScreen(viewModel: MainViewModel) {
                             fontSize = 14.sp,
                         )
                         Text(
-                            L("Balance", "à®¨à®¿à®²à¯à®µà¯ˆ") + " " +
+                            L("Balance", "நிலுவை") + " " +
                                 String.format(Locale.US, "₹ %.0f", due),
                             fontSize = 12.sp,
                             color = if (due > 0) MaterialTheme.colorScheme.secondary
@@ -92,11 +92,11 @@ fun PaymentsScreen(viewModel: MainViewModel) {
                     }
                     if (due > 0) {
                         Button(onClick = { payTarget = consumer }) {
-                            Text(L("Pay", "à®šெலுத்து"))
+                            Text(L("Pay", "செலுத்து"))
                         }
                     } else {
                         Text(
-                            L("Paid", "à®šà¯†à®²à¯à®¤à¯à®¤à®ªà¯à®ªà®Ÿà¯à®Ÿது"),
+                            L("Paid", "செலுத்தப்பட்டது"),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.tertiary,
                         )
@@ -105,9 +105,9 @@ fun PaymentsScreen(viewModel: MainViewModel) {
             }
         }
 
-        item { SectionTitle(L("Recent payments", "à®šமீபத்திய பணம்")) }
+        item { SectionTitle(L("Recent payments", "சமீபத்திய பணம்")) }
         if (payments.isEmpty()) {
-            item { EmptyState(L("No payments yet.", "இன்னும் பணம் பதிவு à®‡à®²à¯à®²à¯ˆ.")) }
+            item { EmptyState(L("No payments yet.", "இன்னும் பணம் பதிவு இல்லை.")) }
         } else {
             items(payments, key = { it.id }) { payment ->
                 val consumer = consumers.firstOrNull { it.id == payment.consumerId }
@@ -170,7 +170,7 @@ private fun PaymentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(L("Add payment", "பணம் பதிவு à®šெய்")) },
+        title = { Text(L("Add payment", "பணம் பதிவு செய்")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -178,7 +178,7 @@ private fun PaymentDialog(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    L("Balance", "à®¨à®¿à®²à¯à®µà¯ˆ") + " " +
+                    L("Balance", "நிலுவை") + " " +
                         String.format(Locale.US, "₹ %.0f", due),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -186,7 +186,7 @@ private fun PaymentDialog(
                 OutlinedTextField(
                     value = amount,
                     onValueChange = { amount = it },
-                    label = { Text(L("Amount", "à®¤à¯Šà®•à¯ˆ")) },
+                    label = { Text(L("Amount", "தொகை")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
@@ -211,7 +211,7 @@ private fun PaymentDialog(
                 } else {
                     onSave(parsed, note.trim())
                 }
-            }) { Text(L("Save", "à®šேமி")) }
+            }) { Text(L("Save", "சேமி")) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(L("Cancel", "ரத்து")) }

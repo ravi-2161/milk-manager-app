@@ -11,24 +11,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,8 +47,6 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
     val todayAmount = todayEntries.sumOf { it.amount }
     val balance = entries.sumOf { it.amount } - payments.sumOf { it.amount }
 
-    var showScanInfo by remember { mutableStateOf(false) }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -63,7 +55,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
         item {
             Text("Milk Manager", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(
-                L("Manage · Calculate · Generate · Share", "நிர்வகி · à®•à®£à®•à¯à®•à®¿à®Ÿு · உருவாக்கு · பகிர்"),
+                L("Manage · Calculate · Generate · Share", "நிர்வகி · கணக்கிடு · உருவாக்கு · பகிர்"),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -87,7 +79,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
                         Text(
                             L(
                                 "Start by adding a member, then enter the milk details each day.",
-                                "முதலில் à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®š் à®šேர்த்து, தினமும் பால் à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆப் பதிவு à®šெய்யுங்கள்.",
+                                "முதலில் உறுப்பினரைச் சேர்த்து, தினமும் பால் விவரங்களைப் பதிவு செய்யுங்கள்.",
                             ),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -98,18 +90,18 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SummaryBox(
                         modifier = Modifier.weight(1f),
-                        label = L("Today milk", "à®‡à®©à¯à®±à¯ˆய பால்"),
+                        label = L("Today milk", "இன்றைய பால்"),
                         value = if (todayEntries.isEmpty()) {
-                            L("No entries", "பதிவு à®‡à®²à¯à®²à¯ˆ")
+                            L("No entries", "பதிவு இல்லை")
                         } else {
                             String.format(Locale.US, "%.1f L", todayLitres)
                         },
                     )
                     SummaryBox(
                         modifier = Modifier.weight(1f),
-                        label = L("Today amount", "à®‡à®©à¯à®±à¯ˆய à®¤à¯Šà®•à¯ˆ"),
+                        label = L("Today amount", "இன்றைய தொகை"),
                         value = if (todayEntries.isEmpty()) {
-                            L("No entries", "பதிவு à®‡à®²à¯à®²à¯ˆ")
+                            L("No entries", "பதிவு இல்லை")
                         } else {
                             String.format(Locale.US, "₹ %.0f", todayAmount)
                         },
@@ -124,19 +116,19 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
                     )
                     SummaryBox(
                         modifier = Modifier.weight(1f),
-                        label = L("Pending amount", "à®¨à®¿à®²à¯à®µà¯ˆ à®¤à¯Šà®•à¯ˆ"),
+                        label = L("Pending amount", "நிலுவை தொகை"),
                         value = String.format(Locale.US, "₹ %.0f", balance),
                     )
                 }
             }
         }
 
-        item { SectionTitle(L("Quick actions", "à®µà®¿à®°à¯ˆவு à®šெயல்கள்")) }
+        item { SectionTitle(L("Quick actions", "விரைவு செயல்கள்")) }
 
         item {
             BigActionCard(
                 icon = Icons.Filled.Person,
-                title = L("Add Consumer", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®š் à®šேர்"),
+                title = L("Add Consumer", "உறுப்பினரைச் சேர்"),
                 subtitle = L("Create a new member", "புதிய உறுப்பினர்"),
                 onClick = { onOpen("consumers") },
             )
@@ -144,8 +136,8 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
         item {
             BigActionCard(
                 icon = Icons.Filled.Search,
-                title = L("Search Consumer", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®Ÿு"),
-                subtitle = L("Find by name or Member ID", "பெயர் அல்லது à®Žண்ணால் à®¤à¯‡à®Ÿு"),
+                title = L("Search Consumer", "உறுப்பினரைத் தேடு"),
+                subtitle = L("Find by name or Member ID", "பெயர் அல்லது எண்ணால் தேடு"),
                 onClick = { onOpen("consumers") },
             )
         }
@@ -153,7 +145,7 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
             BigActionCard(
                 icon = Icons.Filled.Create,
                 title = L("Enter Milk Details", "பால் விவரம் பதிவு"),
-                subtitle = L("Morning and evening entry", "à®•à®¾à®²à¯ˆ மற்றும் à®®à®¾à®²à¯ˆ பதிவு"),
+                subtitle = L("Morning and evening entry", "காலை மற்றும் மாலை பதிவு"),
                 onClick = { onOpen("entry") },
             )
         }
@@ -161,60 +153,34 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
             BigActionCard(
                 icon = Icons.Filled.Info,
                 title = L("Scan Milk Bill", "பால் பில் ஸ்கேன்"),
-                subtitle = L("Tap to see what is possible", "à®Žன்ன à®®à¯à®Ÿியும் à®Žன்று பார்"),
-                onClick = { showScanInfo = true },
+                subtitle = L("Camera or gallery + OCR", "கேமரா அல்லது கேலரி + OCR"),
+                onClick = { onOpen("bill") },
             )
         }
         item {
             BigActionCard(
                 icon = Icons.Filled.List,
-                title = L("View Reports", "à®…à®±à®¿à®•à¯à®•à¯ˆà®•à®³à¯ˆப் பார்"),
-                subtitle = L("Monthly totals and statements", "மாத கணக்கு மற்றும் à®…à®±à®¿à®•à¯à®•à¯ˆ"),
+                title = L("View Reports", "அறிக்கைகளைப் பார்"),
+                subtitle = L("Monthly totals and statements", "மாத கணக்கு மற்றும் அறிக்கை"),
                 onClick = { onOpen("reports") },
             )
         }
         item {
             BigActionCard(
                 icon = Icons.Filled.Share,
-                title = L("Create Documents", "à®†à®µà®£à®™à¯à®•à®³à¯ˆ உருவாக்கு"),
-                subtitle = L("Open reports and share them", "à®…à®±à®¿à®•à¯à®•à¯ˆà®¯à¯ˆத் திறந்து பகிர்"),
+                title = L("Create Documents", "ஆவணங்களை உருவாக்கு"),
+                subtitle = L("Open reports and share them", "அறிக்கையைத் திறந்து பகிர்"),
                 onClick = { onOpen("reports") },
             )
         }
         item {
             BigActionCard(
                 icon = Icons.Filled.Settings,
-                title = L("Settings", "à®…à®®à¯ˆப்புகள்"),
-                subtitle = L("Language and app information", "à®®à¯Šழி மற்றும் à®šெயலி விவரம்"),
+                title = L("Settings", "அமைப்புகள்"),
+                subtitle = L("Language and app information", "மொழி மற்றும் செயலி விவரம்"),
                 onClick = { onOpen("settings") },
             )
         }
-    }
-
-    if (showScanInfo) {
-        AlertDialog(
-            onDismissRequest = { showScanInfo = false },
-            title = { Text(L("Scan Milk Bill", "பால் பில் ஸ்கேன்")) },
-            text = {
-                Text(
-                    L(
-                        "Camera bill scanning and OCR are not in this version yet. You can enter the milk details manually now.",
-                        "பில் à®ªà¯à®•à¯ˆà®ªà¯à®ªà®Ÿம் மற்றும் OCR இந்த பதிப்பில் இன்னும் à®‡à®²à¯à®²à¯ˆ. இப்போது பால் à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆ à®•à¯ˆà®®à¯à®±à¯ˆயாக பதிவு à®šெய்யலாம்.",
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showScanInfo = false
-                    onOpen("entry")
-                }) { Text(L("Enter manually", "à®•à¯ˆà®®à¯à®±à¯ˆயாக பதிவு à®šெய்")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showScanInfo = false }) {
-                    Text(L("Close", "à®®à¯‚à®Ÿு"))
-                }
-            },
-        )
     }
 }
 

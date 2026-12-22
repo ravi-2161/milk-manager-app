@@ -54,7 +54,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         EmptyState(
             L(
                 "Add a member first, then enter milk details.",
-                "முதலில் à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®š் à®šேர்க்கவும், பிறகு பால் à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆப் பதிவு à®šெய்யவும்.",
+                "முதலில் உறுப்பினரைச் சேர்க்கவும், பிறகு பால் விவரங்களைப் பதிவு செய்யவும்.",
             )
         )
         return
@@ -71,7 +71,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            L("Select member", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®°à¯à®µà¯à®šெய்"),
+            L("Select member", "உறுப்பினரைத் தேர்வுசெய்"),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -82,7 +82,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
             ) {
                 Text(
                     selected?.let { "${it.memberCode} - ${it.name}" }
-                        ?: L("Choose member", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®°à¯à®¨à¯à®¤à¯†à®Ÿு")
+                        ?: L("Choose member", "உறுப்பினரைத் தேர்ந்தெடு")
                 )
             }
             DropdownMenu(
@@ -109,12 +109,12 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SessionButton(
-                label = L("Morning", "à®•à®¾à®²à¯ˆ"),
+                label = L("Morning", "காலை"),
                 selected = session == "M",
                 modifier = Modifier.weight(1f),
             ) { session = "M" }
             SessionButton(
-                label = L("Evening", "à®®à®¾à®²à¯ˆ"),
+                label = L("Evening", "மாலை"),
                 selected = session == "E",
                 modifier = Modifier.weight(1f),
             ) { session = "E" }
@@ -123,7 +123,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         OutlinedTextField(
             value = litres,
             onValueChange = { litres = it },
-            label = { Text(L("Litres", "à®²à®¿à®Ÿà¯à®Ÿர்")) },
+            label = { Text(L("Litres", "லிட்டர்")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -131,7 +131,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         OutlinedTextField(
             value = rate,
             onValueChange = { rate = it },
-            label = { Text(L("Rate (₹ per litre)", "à®µà®¿à®²à¯ˆ (₹ ஒரு à®²à®¿à®Ÿà¯à®Ÿர்)")) },
+            label = { Text(L("Rate (₹ per litre)", "விலை (₹ ஒரு லிட்டர்)")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -139,7 +139,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp)) {
-                Text(L("Amount", "à®¤à¯Šà®•à¯ˆ"), fontSize = 14.sp)
+                Text(L("Amount", "தொகை"), fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
                 Text(
                     String.format(Locale.US, "₹ %.2f", amount),
@@ -174,13 +174,13 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
                 .fillMaxWidth()
                 .height(54.dp),
         ) {
-            Text(L("Save Milk Entry", "பால் à®ªà®¤à®¿à®µà¯ˆà®š் à®šேமி"), fontSize = 16.sp)
+            Text(L("Save Milk Entry", "பால் பதிவைச் சேமி"), fontSize = 16.sp)
         }
 
         Text(
             L(
                 "Tip: one member can have only one entry per session each day. If it already exists, edit or delete it in Milk Records.",
-                "குறிப்பு: ஒரு உறுப்பினருக்கு ஒரு நேரத்தில் ஒரு à®¨à®¾à®³à¯ˆக்கு ஒரு பதிவு à®®à®Ÿà¯à®Ÿும். ஏற்கனவே இருந்தால் பால் பதிவுகளில் திருத்தவும் அல்லது நீக்கவும்.",
+                "குறிப்பு: ஒரு உறுப்பினருக்கு ஒரு நேரத்தில் ஒரு நாளைக்கு ஒரு பதிவு மட்டும். ஏற்கனவே இருந்தால் பால் பதிவுகளில் திருத்தவும் அல்லது நீக்கவும்.",
             ),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

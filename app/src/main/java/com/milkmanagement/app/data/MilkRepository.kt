@@ -50,6 +50,7 @@ class MilkRepository(private val db: AppDatabase) {
         session: String,
         litres: Double,
         rate: Double,
+        billImagePath: String? = null,
     ): Boolean =
         try {
             milkDao.insert(
@@ -60,6 +61,7 @@ class MilkRepository(private val db: AppDatabase) {
                     litres = litres,
                     rate = rate,
                     amount = litres * rate,
+                    billImagePath = billImagePath,
                 )
             )
             true

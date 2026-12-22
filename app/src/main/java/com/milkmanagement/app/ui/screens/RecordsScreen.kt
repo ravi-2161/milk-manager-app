@@ -47,7 +47,7 @@ fun RecordsScreen(viewModel: MainViewModel) {
         EmptyState(
             L(
                 "No milk records yet. Enter milk details first.",
-                "இன்னும் பால் பதிவுகள் à®‡à®²à¯à®²à¯ˆ. முதலில் பால் à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆப் பதிவு à®šெய்யவும்.",
+                "இன்னும் பால் பதிவுகள் இல்லை. முதலில் பால் விவரங்களைப் பதிவு செய்யவும்.",
             )
         )
         return
@@ -82,10 +82,10 @@ fun RecordsScreen(viewModel: MainViewModel) {
 
     deleteTarget?.let { target ->
         ConfirmDialog(
-            title = L("Delete entry?", "à®ªà®¤à®¿à®µà¯ˆ நீக்கவா?"),
+            title = L("Delete entry?", "பதிவை நீக்கவா?"),
             text = L(
                 "This milk entry will be removed permanently.",
-                "இந்தப் பால் பதிவு நிரந்தரமாக à®¨à¯€à®•à¯à®•à®ªà¯à®ªà®Ÿும்.",
+                "இந்தப் பால் பதிவு நிரந்தரமாக நீக்கப்படும்.",
             ),
             confirmLabel = L("Delete", "நீக்கு"),
             onConfirm = { viewModel.deleteEntry(target) },
@@ -108,7 +108,7 @@ fun EntryRow(entry: MilkEntry, consumer: Consumer?, onDelete: (() -> Unit)? = nu
                     fontSize = 14.sp,
                 )
                 Text(
-                    (if (entry.session == "M") L("Morning", "à®•à®¾à®²à¯ˆ") else L("Evening", "à®®à®¾à®²à¯ˆ")) +
+                    (if (entry.session == "M") L("Morning", "காலை") else L("Evening", "மாலை")) +
                         " · " + String.format(Locale.US, "%.1f L", entry.litres) +
                         " · ₹" + String.format(Locale.US, "%.0f", entry.amount),
                     fontSize = 12.sp,

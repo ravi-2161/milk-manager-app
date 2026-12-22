@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.LocalLanguage
+import com.milkmanagement.app.ui.screens.BillCaptureScreen
 import com.milkmanagement.app.ui.screens.ConsumersScreen
 import com.milkmanagement.app.ui.screens.DashboardScreen
 import com.milkmanagement.app.ui.screens.LanguageScreen
@@ -113,6 +114,7 @@ fun AppRoot(viewModel: MainViewModel) {
                         onBack = { navigate("consumers") },
                     )
                     "entry" -> MilkEntryScreen(viewModel)
+                    "bill" -> BillCaptureScreen(viewModel, onSaved = { navigate("records") })
                     "records" -> RecordsScreen(viewModel)
                     "payments" -> PaymentsScreen(viewModel)
                     "reports" -> ReportsScreen(viewModel)
@@ -132,9 +134,10 @@ private fun routeTitle(route: String): String = when (route) {
     "consumers" -> L("Members", "உறுப்பினர்கள்")
     "profile" -> L("Member Profile", "உறுப்பினர் விவரம்")
     "entry" -> L("Milk Entry", "பால் பதிவு")
+    "bill" -> L("Scan Milk Bill", "பால் பில் ஸ்கேன்")
     "records" -> L("Milk Records", "பால் பதிவுகள்")
-    "payments" -> L("Payments", "பணம் à®šெலுத்துதல்")
-    "reports" -> L("Reports", "à®…à®±à®¿à®•à¯à®•à¯ˆகள்")
-    "settings" -> L("Settings", "à®…à®®à¯ˆப்புகள்")
+    "payments" -> L("Payments", "பணம் செலுத்துதல்")
+    "reports" -> L("Reports", "அறிக்கைகள்")
+    "settings" -> L("Settings", "அமைப்புகள்")
     else -> ""
 }

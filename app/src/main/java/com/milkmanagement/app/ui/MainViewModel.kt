@@ -91,13 +91,16 @@ class MainViewModel(
         litres: Double,
         rate: Double,
         onDone: () -> Unit,
+        dateKey: Long = DateUtils.todayKey(),
+        billImagePath: String? = null,
     ) = viewModelScope.launch {
         val saved = repository.addEntry(
             consumerId = consumerId,
-            dateKey = DateUtils.todayKey(),
+            dateKey = dateKey,
             session = session,
             litres = litres,
             rate = rate,
+            billImagePath = billImagePath,
         )
         if (saved) {
             say("Milk entry saved.", "பால் விவரம் சேமிக்கப்பட்டது.")

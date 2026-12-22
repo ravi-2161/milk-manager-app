@@ -46,6 +46,7 @@ data class MilkEntry(
     val litres: Double,
     val rate: Double,
     val amount: Double,
+    val billImagePath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 )
 
