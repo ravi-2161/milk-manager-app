@@ -1,6 +1,8 @@
 package com.milkmanagement.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthimport androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,18 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
     var query by remember { mutableStateOf("") }
     var formOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Consumer?>(null) }
+
+    val context = LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val text = context.contentResolver.openInputStream(uri)
+                ?.bufferedReader()
+                ?.use { it.readText() } ?: ""
+            viewModel.importMembers(text)
+        }
+    }
 
     val filtered = consumers.filter {
         query.isBlank() ||
@@ -76,6 +90,20 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = { importLauncher.launch("*/*") }) {
+                    Text(
+                        L("Import member list (CSV)", "உறுப்பினர் பட்டியலை இறக்கு (CSV)"),
+                        fontSize = 12.sp,
+                    )
+                }
+            }
 
             when {
                 consumers.isEmpty() -> EmptyState(

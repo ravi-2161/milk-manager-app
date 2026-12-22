@@ -1,5 +1,8 @@
 package com.milkmanagement.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,27 +12,47 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.milkmanagement.app.data.AppDatabase
+import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.InfoRow
 import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.SectionTitle
+import java.io.File
 
 @Composable
 fun SettingsScreen(viewModel: MainViewModel) {
     val language by viewModel.language.collectAsStateWithLifecycle()
     val tamil = language == "ta"
+    val context = LocalContext.current
+
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
 
     Column(
         modifier = Modifier
@@ -55,26 +78,111 @@ fun SettingsScreen(viewModel: MainViewModel) {
             }
         }
 
+        SectionTitle(L("Data & Backup", "தரவு & பேக்கப்"))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val dbFile = context.getDatabasePath("milk_manager.db")
+                            val dir = File(context.filesDir, "backups").apply { mkdirs() }
+                            val target = File(
+                                dir,
+                                "milk-backup-${System.currentTimeMillis()}.db",
+                            )
+                            dbFile.copyTo(target, overwrite = true)
+                            DocumentGenerator.shareFile(
+                                context, target, "application/octet-stream"
+                            )
+                            status = L(
+                                "Backup file created. Choose where to send it.",
+                                "பேக்கப் கோப்பு உருவாக்கப்பட்டது. எங்கு அனுப்புவது என்று தேர்ந்தெடுக்கவும்.",
+                            )
+                        } catch (e: Exception) {
+                            status = e.message
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(L("Backup now (share file)", "இப்போது பேக்கப் (கோப்பைப் பகிர்)"))
+                }
+                OutlinedButton(
+                    onClick = { restoreLauncher.launch("*/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(L("Restore from file", "கோப்பிலிருந்து மீட்டெடு"))
+                }
+                Text(
+                    L(
+                        "Backup saves every member, milk entry, payment and bill photo link. Restore replaces the current data and closes the app.",
+                        "பேக்கப் அனைத்து உறுப்பினர், பால் பதிவு, பணம் மற்றும் பில் பட இணைப்புகளைச் சேமிக்கும். மீட்டெடுத்தால் தற்போதைய தரவு மாற்றப்பட்டு செயலி மூடப்படும்.",
+                    ),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    L(
+                        "Google Drive / Firebase cloud backup is not connected yet.",
+                        "Google Drive / Firebase கிளவுட் பேக்கப் இன்னும் இணைக்கப்படவில்லை.",
+                    ),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                status?.let {
+                    Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
         SectionTitle(L("About", "பற்றி"))
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 InfoRow(L("App", "செயலி"), "Milk Manager")
-                InfoRow(L("Version", "பதிப்பு"), "2.0.0")
+                InfoRow(L("Version", "பதிப்பு"), "2.2.0")
                 InfoRow(L("Package", "தொகுப்பு"), "com.milkmanagement.app")
             }
         }
+    }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                L(
-                    "Your data is stored on this phone. Cloud backup and sync will be added in a later update.",
-                    "உங்கள் தரவு இந்த மொபைலில் சேமிக்கப்படுகிறது. கிளவுட் பேக்கப் மற்றும் ஒத்திசைவு பின்னர் சேர்க்கப்படும்.",
-                ),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
-        }
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text(L("Restore backup?", "பேக்கப்பை மீட்டெடுக்கவா?")) },
+            text = {
+                Text(
+                    L(
+                        "All current data will be replaced by the selected backup, and the app will close. Open it again after that.",
+                        "தற்போதைய தரவு முழுவதும் தேர்ந்தெடுத்த பேக்கப்பால் மாற்றப்படும், செயலி மூடப்படும். பிறகு மீண்டும் திறக்கவும்.",
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        val dbFile = context.getDatabasePath("milk_manager.db")
+                        AppDatabase.closeDatabase()
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dbFile.parentFile?.mkdirs()
+                            dbFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        File(dbFile.path + "-wal").delete()
+                        File(dbFile.path + "-shm").delete()
+                        (context as? android.app.Activity)?.finishAffinity()
+                    } catch (e: Exception) {
+                        status = e.message
+                    }
+                    pendingRestore = null
+                }) { Text(L("Restore", "மீட்டெடு")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) {
+                    Text(L("Cancel", "ரத்து"))
+                }
+            },
+        )
     }
 }
 

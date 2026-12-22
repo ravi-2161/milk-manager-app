@@ -35,5 +35,13 @@ abstract class AppDatabase : RoomDatabase() {
                     "milk_manager.db",
                 ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
+
+        /** Closes the open database (used before restoring a backup file). */
+        fun closeDatabase() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
+        }
     }
 }

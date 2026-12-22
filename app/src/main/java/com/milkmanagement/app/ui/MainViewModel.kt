@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.milkmanagement.app.data.AppDatabase
 import com.milkmanagement.app.data.Consumer
+import com.milkmanagement.app.data.CsvImport
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.MilkEntry
 import com.milkmanagement.app.data.MilkRepository
@@ -126,6 +127,22 @@ class MainViewModel(
     fun deletePayment(payment: Payment) = viewModelScope.launch {
         repository.deletePayment(payment)
         say("Payment deleted.", "பணம் நீக்கப்பட்டது.")
+    }
+
+    fun importMembers(csvText: String) = viewModelScope.launch {
+        val rows = CsvImport.parse(csvText)
+        if (rows.isEmpty()) {
+            say(
+                "No member rows found in the file.",
+                "கோப்பில் உறுப்பினர் விவரங்கள் இல்லை."
+            )
+            return@launch
+        }
+        val (imported, skipped) = repository.importConsumers(rows)
+        say(
+            "Imported $imported members, skipped $skipped.",
+            "$imported உறுப்பினர்கள் சேர்க்கப்பட்டனர், $skipped தவிர்க்கப்பட்டனர்."
+        )
     }
 
     companion object {

@@ -82,4 +82,43 @@ class MilkRepository(private val db: AppDatabase) {
         )
 
     suspend fun deletePayment(payment: Payment) = paymentDao.delete(payment)
+
+    /** Imports member rows, keeping given Member IDs and skipping duplicates. */
+    suspend fun importConsumers(rows: List<CsvImport.MemberRow>): Pair<Int, Int> {
+        var imported = 0
+        var skipped = 0
+        val existing = consumerDao.allCodes().toMutableSet()
+        var nextNumber =
+            (existing.mapNotNull { it.removePrefix("M").toIntOrNull() }.maxOrNull() ?: 0) + 1
+        for (row in rows) {
+            if (row.name.isBlank()) {
+                skipped++
+                continue
+            }
+            var code = row.memberCode?.trim()?.takeIf { it.isNotBlank() }
+            if (code != null && code in existing) {
+                skipped++
+                continue
+            }
+            if (code == null) {
+                code = String.format(java.util.Locale.US, "M%03d", nextNumber)
+                nextNumber++
+            }
+            consumerDao.insert(
+                Consumer(
+                    memberCode = code,
+                    name = row.name,
+                    phone = row.phone,
+                    address = row.address,
+                    bankName = row.bankName,
+                    accountNo = row.accountNo,
+                    ifsc = row.ifsc,
+                    rate = row.rate ?: 40.0,
+                )
+            )
+            existing.add(code)
+            imported++
+        }
+        return imported to skipped
+    }
 }

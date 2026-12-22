@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.DateUtils
+import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.ConfirmDialog
 import com.milkmanagement.app.ui.components.EmptyState
@@ -39,6 +40,7 @@ import com.milkmanagement.app.ui.components.InfoRow
 import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.SectionTitle
 import com.milkmanagement.app.ui.shareText
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -69,6 +71,22 @@ fun ProfileScreen(
 
     var showEdit by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    fun statementPdf(): File = DocumentGenerator.writePdf(
+        context,
+        "Member Statement - ${consumer.memberCode}",
+        consumer.name,
+        listOf("Date", "Session", "Litres", "Rate", "Amount"),
+        memberEntries.map { entry ->
+            listOf(
+                DateUtils.display(entry.dateKey),
+                if (entry.session == "M") "Morning" else "Evening",
+                String.format(Locale.US, "%.1f", entry.litres),
+                String.format(Locale.US, "%.0f", entry.rate),
+                String.format(Locale.US, "%.0f", entry.amount),
+            )
+        },
+    )
 
     Column(
         modifier = Modifier
@@ -146,6 +164,25 @@ fun ProfileScreen(
                 InfoRow(L("Total amount", "மொத்த தொகை"), String.format(Locale.US, "₹ %.0f", totalAmount))
                 InfoRow(L("Paid", "செலுத்தியது"), String.format(Locale.US, "₹ %.0f", paid))
                 InfoRow(L("Balance", "நிலுவை"), String.format(Locale.US, "₹ %.0f", balance))
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    DocumentGenerator.shareFile(context, statementPdf(), "application/pdf")
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("PDF")
+            }
+            OutlinedButton(
+                onClick = {
+                    DocumentGenerator.printPdf(context, statementPdf(), "Member Statement")
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(L("Print", "அச்சிடு"))
             }
         }
 
