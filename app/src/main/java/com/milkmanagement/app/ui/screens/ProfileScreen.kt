@@ -56,7 +56,7 @@ fun ProfileScreen(
 
     val consumer = consumers.firstOrNull { it.id == consumerId }
     if (consumer == null) {
-        EmptyState(L("Member not found.", "உறுப்பினர் இல்லை."))
+        EmptyState(L("Member not found.", "உறுப்பினர் à®‡à®²à¯à®²à¯ˆ."))
         return
     }
 
@@ -108,7 +108,7 @@ fun ProfileScreen(
                         consumer.memberCode + " · " + if (consumer.active) {
                             L("Active", "இயக்கத்தில்")
                         } else {
-                            L("Inactive", "நிறுத்தப்பட்டது")
+                            L("Inactive", "à®¨à®¿à®±à¯à®¤à¯à®¤à®ªà¯à®ªà®Ÿà¯à®Ÿது")
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -119,11 +119,11 @@ fun ProfileScreen(
 
         Card {
             Column(Modifier.padding(16.dp)) {
-                SectionTitle(L("Personal details", "தனிப்பட்ட விவரம்"))
-                InfoRow(L("Phone", "தொலைபேசி"), consumer.phone.ifBlank { "-" })
+                SectionTitle(L("Personal details", "à®¤à®©à®¿à®ªà¯à®ªà®Ÿà¯à®Ÿ விவரம்"))
+                InfoRow(L("Phone", "à®¤à¯Šà®²à¯ˆà®ªà¯‡à®šி"), consumer.phone.ifBlank { "-" })
                 InfoRow(L("Address", "முகவரி"), consumer.address.ifBlank { "-" })
                 InfoRow(
-                    L("Joined", "சேர்ந்த தேதி"),
+                    L("Joined", "à®šேர்ந்த தேதி"),
                     SimpleDateFormat("dd-MM-yyyy", Locale.US)
                         .format(Date(consumer.joinedAt)),
                 )
@@ -134,7 +134,7 @@ fun ProfileScreen(
             Column(Modifier.padding(16.dp)) {
                 SectionTitle(L("Bank details", "வங்கி விவரம்"))
                 InfoRow(L("Bank", "வங்கி"), consumer.bankName.ifBlank { "-" })
-                InfoRow(L("A/C No", "கணக்கு எண்"), consumer.accountNo.ifBlank { "-" })
+                InfoRow(L("A/C No", "கணக்கு à®Žண்"), consumer.accountNo.ifBlank { "-" })
                 InfoRow("IFSC", consumer.ifsc.ifBlank { "-" })
             }
         }
@@ -142,10 +142,10 @@ fun ProfileScreen(
         Card {
             Column(Modifier.padding(16.dp)) {
                 SectionTitle(L("Milk summary", "பால் கணக்கு"))
-                InfoRow(L("Total litres", "மொத்த லிட்டர்"), String.format(Locale.US, "%.1f L", totalLitres))
-                InfoRow(L("Total amount", "மொத்த தொகை"), String.format(Locale.US, "₹ %.0f", totalAmount))
-                InfoRow(L("Paid", "செலுத்தியது"), String.format(Locale.US, "₹ %.0f", paid))
-                InfoRow(L("Balance", "நிலுவை"), String.format(Locale.US, "₹ %.0f", balance))
+                InfoRow(L("Total litres", "à®®à¯Šத்த à®²à®¿à®Ÿà¯à®Ÿர்"), String.format(Locale.US, "%.1f L", totalLitres))
+                InfoRow(L("Total amount", "à®®à¯Šத்த à®¤à¯Šà®•à¯ˆ"), String.format(Locale.US, "₹ %.0f", totalAmount))
+                InfoRow(L("Paid", "à®šெலுத்தியது"), String.format(Locale.US, "₹ %.0f", paid))
+                InfoRow(L("Balance", "à®¨à®¿à®²à¯à®µà¯ˆ"), String.format(Locale.US, "₹ %.0f", balance))
             }
         }
 
@@ -177,7 +177,7 @@ fun ProfileScreen(
 
         SectionTitle(L("Milk records", "பால் பதிவுகள்"))
         if (memberEntries.isEmpty()) {
-            EmptyState(L("No milk records for this member yet.", "இந்த உறுப்பினருக்கு பால் பதிவு இல்லை."))
+            EmptyState(L("No milk records for this member yet.", "இந்த உறுப்பினருக்கு பால் பதிவு à®‡à®²à¯à®²à¯ˆ."))
         } else {
             memberEntries.forEach { entry ->
                 EntryRow(entry = entry, consumer = consumer, onDelete = { viewModel.deleteEntry(entry) })
@@ -186,7 +186,7 @@ fun ProfileScreen(
 
         SectionTitle(L("Payment history", "பணம் வரலாறு"))
         if (memberPayments.isEmpty()) {
-            EmptyState(L("No payments for this member yet.", "இந்த உறுப்பினருக்கு பணம் பதிவு இல்லை."))
+            EmptyState(L("No payments for this member yet.", "இந்த உறுப்பினருக்கு பணம் பதிவு à®‡à®²à¯à®²à¯ˆ."))
         } else {
             memberPayments.forEach { payment ->
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -231,10 +231,10 @@ fun ProfileScreen(
 
     if (confirmDelete) {
         ConfirmDialog(
-            title = L("Delete member?", "உறுப்பினரை நீக்கவா?"),
+            title = L("Delete member?", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆ நீக்கவா?"),
             text = L(
                 "All milk records and payments of this member will also be deleted.",
-                "இந்த உறுப்பினரின் அனைத்து பால் பதிவுகளும் பணமும் நீக்கப்படும்.",
+                "இந்த உறுப்பினரின் à®…à®©à¯ˆத்து பால் பதிவுகளும் பணமும் à®¨à¯€à®•à¯à®•à®ªà¯à®ªà®Ÿும்.",
             ),
             confirmLabel = L("Delete", "நீக்கு"),
             onConfirm = {

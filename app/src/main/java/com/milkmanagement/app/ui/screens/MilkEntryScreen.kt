@@ -52,7 +52,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         EmptyState(
             L(
                 "Add a member first, then enter milk details.",
-                "à®®à¯à®¤à®²à®¿à®²à¯ à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®šà¯ à®šà¯‡à®°à¯à®•à¯à®•à®µà¯à®®à¯, à®ªà®¿à®±à®•à¯ à®ªà®¾à®²à¯ à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆà®ªà¯ à®ªà®¤à®¿à®µà¯ à®šà¯†à®¯à¯à®¯à®µà¯à®®à¯.",
+                "முதலில் à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®š் à®šேர்க்கவும், பிறகு பால் à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆப் பதிவு à®šெய்யவும்.",
             )
         )
         return
@@ -69,7 +69,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            L("Select member", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®¤à¯ à®¤à¯‡à®°à¯à®µà¯à®šà¯†à®¯à¯"),
+            L("Select member", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®°à¯à®µà¯à®šெய்"),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -80,7 +80,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
             ) {
                 Text(
                     selected?.let { "${it.memberCode} - ${it.name}" }
-                        ?: L("Choose member", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®¤à¯ à®¤à¯‡à®°à¯à®¨à¯à®¤à¯†à®Ÿà¯")
+                        ?: L("Choose member", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®°à¯à®¨à¯à®¤à¯†à®Ÿு")
                 )
             }
             DropdownMenu(
@@ -101,7 +101,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         }
 
         Text(
-            L("Session", "à®¨à¯‡à®°à®®à¯"),
+            L("Session", "நேரம்"),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )
@@ -121,7 +121,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         OutlinedTextField(
             value = litres,
             onValueChange = { litres = it },
-            label = { Text(L("Litres", "à®²à®¿à®Ÿà¯à®Ÿà®°à¯")) },
+            label = { Text(L("Litres", "à®²à®¿à®Ÿà¯à®Ÿர்")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -129,7 +129,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
         OutlinedTextField(
             value = rate,
             onValueChange = { rate = it },
-            label = { Text(L("Rate (â‚¹ per litre)", "à®µà®¿à®²à¯ˆ (â‚¹ à®’à®°à¯ à®²à®¿à®Ÿà¯à®Ÿà®°à¯)")) },
+            label = { Text(L("Rate (₹ per litre)", "à®µà®¿à®²à¯ˆ (₹ ஒரு à®²à®¿à®Ÿà¯à®Ÿர்)")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -140,7 +140,7 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
                 Text(L("Amount", "à®¤à¯Šà®•à¯ˆ"), fontSize = 14.sp)
                 Spacer(Modifier.weight(1f))
                 Text(
-                    String.format(Locale.US, "â‚¹ %.2f", amount),
+                    String.format(Locale.US, "₹ %.2f", amount),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -156,11 +156,11 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
                 val parsedLitres = litres.toDoubleOrNull()
                 val parsedRate = rate.toDoubleOrNull()
                 if (selected == null) {
-                    error = L("Please select a member.", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆà®¤à¯ à®¤à¯‡à®°à¯à®µà¯à®šà¯†à®¯à¯à®¯à®µà¯à®®à¯.")
+                    error = L("Please select a member.", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®°à¯à®µà¯à®šெய்யவும்.")
                 } else if (parsedLitres == null || parsedLitres <= 0) {
-                    error = L("Please enter litres.", "à®²à®¿à®Ÿà¯à®Ÿà®°à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿà®µà¯à®®à¯.")
+                    error = L("Please enter litres.", "à®²à®¿à®Ÿà¯à®Ÿà®°à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿவும்.")
                 } else if (parsedRate == null || parsedRate <= 0) {
-                    error = L("Please enter the rate.", "à®µà®¿à®²à¯ˆà®¯à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿà®µà¯à®®à¯.")
+                    error = L("Please enter the rate.", "à®µà®¿à®²à¯ˆà®¯à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿவும்.")
                 } else {
                     error = null
                     viewModel.addEntry(selected.id, session, parsedLitres, parsedRate) {
@@ -172,13 +172,13 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
                 .fillMaxWidth()
                 .height(54.dp),
         ) {
-            Text(L("Save Milk Entry", "à®ªà®¾à®²à¯ à®ªà®¤à®¿à®µà¯ˆà®šà¯ à®šà¯‡à®®à®¿"), fontSize = 16.sp)
+            Text(L("Save Milk Entry", "பால் à®ªà®¤à®¿à®µà¯ˆà®š் à®šேமி"), fontSize = 16.sp)
         }
 
         Text(
             L(
                 "Tip: one member can have only one entry per session each day. If it already exists, edit or delete it in Milk Records.",
-                "à®•à¯à®±à®¿à®ªà¯à®ªà¯: à®’à®°à¯ à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯à®•à¯à®•à¯ à®’à®°à¯ à®¨à¯‡à®°à®¤à¯à®¤à®¿à®²à¯ à®’à®°à¯ à®¨à®¾à®³à¯ˆà®•à¯à®•à¯ à®’à®°à¯ à®ªà®¤à®¿à®µà¯ à®®à®Ÿà¯à®Ÿà¯à®®à¯. à®à®±à¯à®•à®©à®µà¯‡ à®‡à®°à¯à®¨à¯à®¤à®¾à®²à¯ à®ªà®¾à®²à¯ à®ªà®¤à®¿à®µà¯à®•à®³à®¿à®²à¯ à®¤à®¿à®°à¯à®¤à¯à®¤à®µà¯à®®à¯ à®…à®²à¯à®²à®¤à¯ à®¨à¯€à®•à¯à®•à®µà¯à®®à¯.",
+                "குறிப்பு: ஒரு உறுப்பினருக்கு ஒரு நேரத்தில் ஒரு à®¨à®¾à®³à¯ˆக்கு ஒரு பதிவு à®®à®Ÿà¯à®Ÿும். ஏற்கனவே இருந்தால் பால் பதிவுகளில் திருத்தவும் அல்லது நீக்கவும்.",
             ),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

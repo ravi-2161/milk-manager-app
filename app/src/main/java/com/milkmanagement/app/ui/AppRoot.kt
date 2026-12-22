@@ -130,12 +130,12 @@ fun AppRoot(viewModel: MainViewModel) {
 
 @Composable
 private fun routeTitle(route: String): String = when (route) {
-    "consumers" -> L("Members", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯à®•à®³à¯")
-    "profile" -> L("Member Profile", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ à®µà®¿à®µà®°à®®à¯")
-    "entry" -> L("Milk Entry", "à®ªà®¾à®²à¯ à®ªà®¤à®¿à®µà¯")
-    "records" -> L("Milk Records", "à®ªà®¾à®²à¯ à®ªà®¤à®¿à®µà¯à®•à®³à¯")
-    "payments" -> L("Payments", "à®ªà®£à®®à¯ à®šà¯†à®²à¯à®¤à¯à®¤à¯à®¤à®²à¯")
-    "reports" -> L("Reports", "à®…à®±à®¿à®•à¯à®•à¯ˆà®•à®³à¯")
-    "settings" -> L("Settings", "à®…à®®à¯ˆà®ªà¯à®ªà¯à®•à®³à¯")
+    "consumers" -> L("Members", "உறுப்பினர்கள்")
+    "profile" -> L("Member Profile", "உறுப்பினர் விவரம்")
+    "entry" -> L("Milk Entry", "பால் பதிவு")
+    "records" -> L("Milk Records", "பால் பதிவுகள்")
+    "payments" -> L("Payments", "பணம் à®šெலுத்துதல்")
+    "reports" -> L("Reports", "à®…à®±à®¿à®•à¯à®•à¯ˆகள்")
+    "settings" -> L("Settings", "à®…à®®à¯ˆப்புகள்")
     else -> ""
 }
