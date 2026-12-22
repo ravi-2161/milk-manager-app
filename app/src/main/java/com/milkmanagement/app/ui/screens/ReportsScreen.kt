@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.DateUtils
+import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.EmptyState
 import com.milkmanagement.app.ui.components.L
@@ -118,6 +121,60 @@ fun ReportsScreen(viewModel: MainViewModel) {
             ) {
                 Text(L("Share report", "அறிக்கையைப் பகிர்"))
             }
+        }
+
+        item {
+            val headers = listOf("ID", "Name", "Morning", "Evening", "Total L", "Amount")
+            val rows = consumers.mapNotNull { consumer ->
+                val list = monthEntries.filter { it.consumerId == consumer.id }
+                if (list.isEmpty()) null else listOf(
+                    consumer.memberCode,
+                    consumer.name,
+                    String.format(Locale.US, "%.1f", list.filter { it.session == "M" }.sumOf { it.litres }),
+                    String.format(Locale.US, "%.1f", list.filter { it.session == "E" }.sumOf { it.litres }),
+                    String.format(Locale.US, "%.1f", list.sumOf { it.litres }),
+                    String.format(Locale.US, "%.0f", list.sumOf { it.amount }),
+                )
+            }
+            val title = "Milk Collection Report"
+            val subtitle = DateUtils.monthLabel(monthKey)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val file = DocumentGenerator.writePdf(context, title, subtitle, headers, rows)
+                        DocumentGenerator.shareFile(context, file, "application/pdf")
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("PDF") }
+                OutlinedButton(
+                    onClick = {
+                        val file = DocumentGenerator.writeDocx(context, title, subtitle, headers, rows)
+                        DocumentGenerator.shareFile(
+                            context, file,
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Word") }
+                OutlinedButton(
+                    onClick = {
+                        val file = DocumentGenerator.writeXlsx(context, title, headers, rows)
+                        DocumentGenerator.shareFile(
+                            context, file,
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Excel") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = {
+                    val file = DocumentGenerator.writePdf(context, title, subtitle, headers, rows)
+                    DocumentGenerator.printPdf(context, file, "Milk Report")
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(L("Print", "அச்சிடு")) }
         }
 
         if (monthEntries.isEmpty()) {
