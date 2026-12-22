@@ -166,6 +166,7 @@ private fun PaymentDialog(
     var amount by remember { mutableStateOf(String.format(Locale.US, "%.0f", due)) }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    val amountError = L("Please enter a valid amount.", "சரியான தொகையை உள்ளிடவும்.")
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -206,7 +207,7 @@ private fun PaymentDialog(
             TextButton(onClick = {
                 val parsed = amount.toDoubleOrNull()
                 if (parsed == null || parsed <= 0) {
-                    error = L("Please enter a valid amount.", "à®šரியான à®¤à¯Šà®•à¯ˆà®¯à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿவும்.")
+                    error = amountError
                 } else {
                     onSave(parsed, note.trim())
                 }

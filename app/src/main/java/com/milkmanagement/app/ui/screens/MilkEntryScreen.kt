@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +46,9 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
     var rate by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val selectMemberMsg = L("Please select a member.", "உறுப்பினரைத் தேர்வுசெய்யவும்.")
+    val litresMsg = L("Please enter litres.", "லிட்டரை உள்ளிடவும்.")
+    val rateMsg = L("Please enter the rate.", "விலையை உள்ளிடவும்.")
 
     if (consumers.isEmpty()) {
         EmptyState(
@@ -156,11 +158,11 @@ fun MilkEntryScreen(viewModel: MainViewModel) {
                 val parsedLitres = litres.toDoubleOrNull()
                 val parsedRate = rate.toDoubleOrNull()
                 if (selected == null) {
-                    error = L("Please select a member.", "à®‰à®±à¯à®ªà¯à®ªà®¿à®©à®°à¯ˆத் à®¤à¯‡à®°à¯à®µà¯à®šெய்யவும்.")
+                    error = selectMemberMsg
                 } else if (parsedLitres == null || parsedLitres <= 0) {
-                    error = L("Please enter litres.", "à®²à®¿à®Ÿà¯à®Ÿà®°à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿவும்.")
+                    error = litresMsg
                 } else if (parsedRate == null || parsedRate <= 0) {
-                    error = L("Please enter the rate.", "à®µà®¿à®²à¯ˆà®¯à¯ˆ à®‰à®³à¯à®³à®¿à®Ÿவும்.")
+                    error = rateMsg
                 } else {
                     error = null
                     viewModel.addEntry(selected.id, session, parsedLitres, parsedRate) {

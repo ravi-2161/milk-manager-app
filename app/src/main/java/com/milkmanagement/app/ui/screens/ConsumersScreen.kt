@@ -199,6 +199,8 @@ fun ConsumerFormDialog(
     var ifsc by remember { mutableStateOf(initial?.ifsc ?: "") }
     var rate by remember { mutableStateOf(initial?.rate?.toString() ?: "40") }
     var error by remember { mutableStateOf<String?>(null) }
+    val nameError = L("Please enter the name.", "பெயரை உள்ளிடவும்.")
+    val rateError = L("Please enter a valid rate.", "சரியான விலையை உள்ளிடவும்.")
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -272,9 +274,9 @@ fun ConsumerFormDialog(
             TextButton(onClick = {
                 val parsedRate = rate.toDoubleOrNull()
                 if (name.isBlank()) {
-                    error = L("Please enter the name.", "பெயரை உள்ளிடவும்.")
+                    error = nameError
                 } else if (parsedRate == null || parsedRate <= 0) {
-                    error = L("Please enter a valid rate.", "சரியான விலையை உள்ளிடவும்.")
+                    error = rateError
                 } else {
                     onSave(
                         name.trim(), phone.trim(), address.trim(),
