@@ -17,6 +17,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import kotlinx.coroutines.launch
+import com.milkmanagement.app.data.FirebaseSync
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +52,30 @@ fun SettingsScreen(viewModel: MainViewModel) {
     val language by viewModel.language.collectAsStateWithLifecycle()
     val tamil = language == "ta"
     val context = LocalContext.current
+    val versionName = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "-"
+        } catch (e: Exception) {
+            "-"
+        }
+    }
 
+    val sync = remember { FirebaseSync(AppDatabase.get(context)) }
+    val scope = rememberCoroutineScope()
+    var cloudEmail by remember { mutableStateOf("") }
+    var cloudPassword by remember { mutableStateOf("") }
+    var signedInEmail by remember { mutableStateOf(sync.email) }
+    var cloudStatus by remember { mutableStateOf<String?>(null) }
+    val signedInMsg = L("Signed in.", "உள்நுழைந்தது.")
+    val accountCreatedMsg = L("Account created.", "கணக்கு உருவாக்கப்பட்டது.")
+    val uploadDoneTemplate = L(
+        "Uploaded %d members, %d entries, %d payments.",
+        "%d உறுப்பினர், %d பதிவு, %d பணம் பதிவேற்றப்பட்டது.",
+    )
+    val downloadDoneTemplate = L(
+        "Downloaded %d members, %d entries, %d payments.",
+        "%d உறுப்பினர், %d பதிவு, %d பணம் பதிவிறக்கப்பட்டது.",
+    )
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     val backupCreatedMsg = L(
@@ -142,11 +173,122 @@ fun SettingsScreen(viewModel: MainViewModel) {
             }
         }
 
+        SectionTitle(L("Cloud backup (Firebase)", "கிளவுட் பேக்கப் (Firebase)"))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (signedInEmail == null) {
+                    OutlinedTextField(
+                        value = cloudEmail,
+                        onValueChange = { cloudEmail = it },
+                        label = { Text(L("Email", "மின்னஞ்சல்")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = cloudPassword,
+                        onValueChange = { cloudPassword = it },
+                        label = { Text(L("Password", "கடவுச்சொல்")) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        sync.signIn(cloudEmail.trim(), cloudPassword)
+                                        signedInEmail = sync.email
+                                        cloudStatus = signedInMsg
+                                    } catch (e: Exception) {
+                                        cloudStatus = e.message
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(L("Sign in", "உள்நுழை")) }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        sync.signUp(cloudEmail.trim(), cloudPassword)
+                                        signedInEmail = sync.email
+                                        cloudStatus = accountCreatedMsg
+                                    } catch (e: Exception) {
+                                        cloudStatus = e.message
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(L("Create account", "கணக்கு உருவாக்கு")) }
+                    }
+                } else {
+                    Text(
+                        signedInEmail ?: "",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        val (c, e, pay) = sync.uploadAll()
+                                        cloudStatus = String.format(
+                                            java.util.Locale.US, uploadDoneTemplate, c, e, pay
+                                        )
+                                    } catch (err: Exception) {
+                                        cloudStatus = err.message
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(L("Upload", "பதிவேற்று")) }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        val (c, e, pay) = sync.downloadAll()
+                                        cloudStatus = String.format(
+                                            java.util.Locale.US, downloadDoneTemplate, c, e, pay
+                                        )
+                                    } catch (err: Exception) {
+                                        cloudStatus = err.message
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) { Text(L("Download", "பதிவிறக்கு")) }
+                    }
+                    TextButton(onClick = {
+                        sync.signOut()
+                        signedInEmail = null
+                        cloudStatus = null
+                    }) { Text(L("Sign out", "வெளியேறு")) }
+                }
+                Text(
+                    L(
+                        "Create the account once, Upload after adding records, Download on a new phone. Internet is required.",
+                        "ஒருமுறை கணக்கை உருவாக்கி, பதிவுகளுக்குப் பிறகு பதிவேற்று, புதிய மொபைலில் பதிவிறக்கு. இணையம் தேவை.",
+                    ),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                cloudStatus?.let {
+                    Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+
         SectionTitle(L("About", "பற்றி"))
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 InfoRow(L("App", "செயலி"), "Milk Manager")
-                InfoRow(L("Version", "பதிப்பு"), "2.2.0")
+                InfoRow(L("Version", "பதிப்பு"), versionName)
                 InfoRow(L("Package", "தொகுப்பு"), "com.milkmanagement.app")
             }
         }

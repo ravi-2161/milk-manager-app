@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "626879636904",
+    "project_id": "milk-manager-5f776",
+    "storage_bucket": "milk-manager-5f776.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:626879636904:android:8ecefb4eca3af7ef67e99d",
+        "android_client_info": {
+          "package_name": "com.milkmanagement.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC7IT3FFS-SoGi8lPNZGX38yaGYFWfo4gs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

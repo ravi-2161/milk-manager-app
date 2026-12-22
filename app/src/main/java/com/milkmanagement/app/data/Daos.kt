@@ -22,6 +22,9 @@ interface ConsumerDao {
     @Insert
     suspend fun insert(consumer: Consumer): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(consumer: Consumer): Long
+
     @Update
     suspend fun update(consumer: Consumer)
 
@@ -34,8 +37,14 @@ interface MilkDao {
     @Query("SELECT * FROM milk_entries ORDER BY dateKey DESC, createdAt DESC")
     fun observeAll(): Flow<List<MilkEntry>>
 
+    @Query("SELECT * FROM milk_entries")
+    suspend fun getAll(): List<MilkEntry>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entry: MilkEntry): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: MilkEntry): Long
 
     @Delete
     suspend fun delete(entry: MilkEntry)
@@ -46,8 +55,14 @@ interface PaymentDao {
     @Query("SELECT * FROM payments ORDER BY dateKey DESC, createdAt DESC")
     fun observeAll(): Flow<List<Payment>>
 
+    @Query("SELECT * FROM payments")
+    suspend fun getAll(): List<Payment>
+
     @Insert
     suspend fun insert(payment: Payment): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(payment: Payment): Long
 
     @Delete
     suspend fun delete(payment: Payment)
