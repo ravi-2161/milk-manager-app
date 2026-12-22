@@ -13,13 +13,24 @@ android {
         applicationId = "com.milkmanagement.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.4.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("keystore/milk.p12")
+            storeType = "PKCS12"
+            storePassword = "milkmanager123"
+            keyAlias = "milk"
+            keyPassword = "milkmanager123"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

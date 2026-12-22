@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,6 +107,8 @@ fun EntryRow(entry: MilkEntry, consumer: Consumer?, onDelete: (() -> Unit)? = nu
                     consumer?.let { "${it.memberCode} - ${it.name}" } ?: "-",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     (if (entry.session == "M") L("Morning", "காலை") else L("Evening", "மாலை")) +
@@ -113,6 +116,8 @@ fun EntryRow(entry: MilkEntry, consumer: Consumer?, onDelete: (() -> Unit)? = nu
                         " · ₹" + String.format(Locale.US, "%.0f", entry.amount),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (onDelete != null) {

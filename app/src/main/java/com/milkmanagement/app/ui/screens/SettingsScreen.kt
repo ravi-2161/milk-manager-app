@@ -51,6 +51,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
         "Backup file created. Choose where to send it.",
         "பேக்கப் கோப்பு உருவாக்கப்பட்டது. எங்கு அனுப்புவது என்று தேர்ந்தெடுக்கவும்.",
     )
+    val invalidBackupMsg = L(
+        "That file is not a Milk Manager backup.",
+        "அது Milk Manager பேக்கப் கோப்பு இல்லை.",
+    )
 
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -162,6 +166,20 @@ fun SettingsScreen(viewModel: MainViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    val header = try {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val bytes = ByteArray(16)
+                            val read = stream.read(bytes)
+                            if (read > 0) bytes.copyOf(read) else null
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (header == null || String(header, Charsets.ISO_8859_1) != "SQLite format 3\u0000") {
+                        status = invalidBackupMsg
+                        pendingRestore = null
+                        return@TextButton
+                    }
                     try {
                         val dbFile = context.getDatabasePath("milk_manager.db")
                         AppDatabase.closeDatabase()
@@ -172,6 +190,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         File(dbFile.path + "-wal").delete()
                         File(dbFile.path + "-shm").delete()
                         (context as? android.app.Activity)?.finishAffinity()
+                        kotlin.system.exitProcess(0)
                     } catch (e: Exception) {
                         status = e.message
                     }

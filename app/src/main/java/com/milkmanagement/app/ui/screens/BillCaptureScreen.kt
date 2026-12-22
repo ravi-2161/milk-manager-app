@@ -390,7 +390,7 @@ fun BillCaptureScreen(viewModel: MainViewModel, onSaved: () -> Unit) {
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .heightIn(min = 54.dp),
         ) {
             Text(L("Confirm & Save", "உறுதிசெய்து சேமி"), fontSize = 16.sp)
         }
