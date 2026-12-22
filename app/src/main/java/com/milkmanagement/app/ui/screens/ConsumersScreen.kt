@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,9 @@ import com.milkmanagement.app.data.Consumer
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.EmptyState
 import com.milkmanagement.app.ui.components.L
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,14 +65,19 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
     var editing by remember { mutableStateOf<Consumer?>(null) }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val text = context.contentResolver.openInputStream(uri)
-                ?.bufferedReader()
-                ?.use { it.readText() } ?: ""
-            viewModel.importMembers(text)
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() } ?: ""
+                }
+                viewModel.importMembers(text)
+            }
         }
     }
 

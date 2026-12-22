@@ -170,7 +170,11 @@ fun BillCaptureScreen(viewModel: MainViewModel, onSaved: () -> Unit) {
             bitmap = bmp
             ocrRunning = true
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val result = recognizer.process(InputImage.fromBitmap(bmp, 0)).await()
+            val result = try {
+                recognizer.process(InputImage.fromBitmap(bmp, 0)).await()
+            } finally {
+                recognizer.close()
+            }
             ocrText = result.text
             val parsed = parseBill(result.text)
             parsed.memberCode?.let { code ->
