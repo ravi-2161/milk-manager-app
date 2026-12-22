@@ -148,6 +148,9 @@ fun BillCaptureScreen(viewModel: MainViewModel, onSaved: () -> Unit) {
     var rate by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val selectMemberMsg = L("Please select a member.", "உறுப்பினரைத் தேர்வுசெய்யவும்.")
+    val litresMsg = L("Please enter litres.", "லிட்டரை உள்ளிடவும்.")
+    val rateMsg = L("Please enter the rate.", "விலையை உள்ளிடவும்.")
 
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success) imageUri = cameraUri
@@ -360,11 +363,11 @@ fun BillCaptureScreen(viewModel: MainViewModel, onSaved: () -> Unit) {
                 val parsedLitres = litres.toDoubleOrNull()
                 val parsedRate = rate.toDoubleOrNull()
                 if (selected == null) {
-                    error = L("Please select a member.", "உறுப்பினரைத் தேர்வுசெய்யவும்.")
+                    error = selectMemberMsg
                 } else if (parsedLitres == null || parsedLitres <= 0) {
-                    error = L("Please enter litres.", "லிட்டரை உள்ளிடவும்.")
+                    error = litresMsg
                 } else if (parsedRate == null || parsedRate <= 0) {
-                    error = L("Please enter the rate.", "விலையை உள்ளிடவும்.")
+                    error = rateMsg
                 } else {
                     error = null
                     val path = bitmap?.let { saveBillImage(context, it) }

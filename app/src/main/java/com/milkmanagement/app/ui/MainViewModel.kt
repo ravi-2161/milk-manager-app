@@ -90,9 +90,9 @@ class MainViewModel(
         session: String,
         litres: Double,
         rate: Double,
-        onDone: () -> Unit,
         dateKey: Long = DateUtils.todayKey(),
         billImagePath: String? = null,
+        onDone: () -> Unit,
     ) = viewModelScope.launch {
         val saved = repository.addEntry(
             consumerId = consumerId,
