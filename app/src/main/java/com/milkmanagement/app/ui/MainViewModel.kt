@@ -1,0 +1,140 @@
+package com.milkmanagement.app.ui
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.milkmanagement.app.data.AppDatabase
+import com.milkmanagement.app.data.Consumer
+import com.milkmanagement.app.data.DateUtils
+import com.milkmanagement.app.data.MilkEntry
+import com.milkmanagement.app.data.MilkRepository
+import com.milkmanagement.app.data.Payment
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class MainViewModel(
+    private val repository: MilkRepository,
+    private val prefs: SharedPreferences,
+) : ViewModel() {
+
+    private val _language = MutableStateFlow(prefs.getString(KEY_LANGUAGE, null))
+    val language: StateFlow<String?> = _language.asStateFlow()
+
+    val consumers: StateFlow<List<Consumer>> = repository.consumers.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
+    val entries: StateFlow<List<MilkEntry>> = repository.entries.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
+    val payments: StateFlow<List<Payment>> = repository.payments.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private fun say(english: String, tamil: String) {
+        _message.value = if (_language.value == "ta") tamil else english
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    fun setLanguage(language: String) {
+        prefs.edit().putString(KEY_LANGUAGE, language).apply()
+        _language.value = language
+    }
+
+    fun addConsumer(
+        name: String,
+        phone: String,
+        address: String,
+        bankName: String,
+        accountNo: String,
+        ifsc: String,
+        rate: Double,
+    ) = viewModelScope.launch {
+        try {
+            repository.addConsumer(name, phone, address, bankName, accountNo, ifsc, rate)
+            say("Member added.", "உறுப்பினர் சேர்க்கப்பட்டார்.")
+        } catch (e: Exception) {
+            say("Could not add member.", "உறுப்பினரைச் சேர்க்க முடியவில்லை.")
+        }
+    }
+
+    fun updateConsumer(consumer: Consumer) = viewModelScope.launch {
+        try {
+            repository.updateConsumer(consumer)
+            say("Member updated.", "உறுப்பினர் திருத்தப்பட்டார்.")
+        } catch (e: Exception) {
+            say("Could not update member.", "உறுப்பினரைத் திருத்த முடியவில்லை.")
+        }
+    }
+
+    fun deleteConsumer(consumer: Consumer) = viewModelScope.launch {
+        repository.deleteConsumer(consumer)
+        say("Member deleted.", "உறுப்பினர் நீக்கப்பட்டார்.")
+    }
+
+    fun addEntry(
+        consumerId: Long,
+        session: String,
+        litres: Double,
+        rate: Double,
+        onDone: () -> Unit,
+    ) = viewModelScope.launch {
+        val saved = repository.addEntry(
+            consumerId = consumerId,
+            dateKey = DateUtils.todayKey(),
+            session = session,
+            litres = litres,
+            rate = rate,
+        )
+        if (saved) {
+            say("Milk entry saved.", "பால் விவரம் சேமிக்கப்பட்டது.")
+            onDone()
+        } else {
+            say(
+                "This member already has an entry for this session today.",
+                "இந்த உறுப்பினருக்கு இன்று இந்த நேரத்தில் ஏற்கனவே பதிவு உள்ளது."
+            )
+        }
+    }
+
+    fun deleteEntry(entry: MilkEntry) = viewModelScope.launch {
+        repository.deleteEntry(entry)
+        say("Entry deleted.", "பதிவு நீக்கப்பட்டது.")
+    }
+
+    fun addPayment(consumerId: Long, amount: Double, note: String) = viewModelScope.launch {
+        repository.addPayment(consumerId, amount, DateUtils.todayKey(), note)
+        say("Payment saved.", "பணம் சேமிக்கப்பட்டது.")
+    }
+
+    fun deletePayment(payment: Payment) = viewModelScope.launch {
+        repository.deletePayment(payment)
+        say("Payment deleted.", "பணம் நீக்கப்பட்டது.")
+    }
+
+    companion object {
+        private const val KEY_LANGUAGE = "language"
+
+        fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                MainViewModel(
+                    MilkRepository(AppDatabase.get(context)),
+                    context.getSharedPreferences("milk_prefs", Context.MODE_PRIVATE),
+                )
+            }
+        }
+    }
+}
