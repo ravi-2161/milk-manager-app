@@ -47,6 +47,10 @@ fun SettingsScreen(viewModel: MainViewModel) {
 
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    val backupCreatedMsg = L(
+        "Backup file created. Choose where to send it.",
+        "பேக்கப் கோப்பு உருவாக்கப்பட்டது. எங்கு அனுப்புவது என்று தேர்ந்தெடுக்கவும்.",
+    )
 
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -97,10 +101,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             DocumentGenerator.shareFile(
                                 context, target, "application/octet-stream"
                             )
-                            status = L(
-                                "Backup file created. Choose where to send it.",
-                                "பேக்கப் கோப்பு உருவாக்கப்பட்டது. எங்கு அனுப்புவது என்று தேர்ந்தெடுக்கவும்.",
-                            )
+                            status = backupCreatedMsg
                         } catch (e: Exception) {
                             status = e.message
                         }
