@@ -28,6 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.ui.MainViewModel
@@ -36,6 +43,7 @@ import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.SectionTitle
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
@@ -127,60 +135,31 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
         item { SectionTitle(L("Quick actions", "விரைவு செயல்கள்")) }
 
         item {
-            BigActionCard(
-                icon = Icons.Filled.Person,
-                title = L("Add Consumer", "உறுப்பினரைச் சேர்"),
-                subtitle = L("Create a new member", "புதிய உறுப்பினர்"),
-                onClick = { onOpen("consumers") },
+            val actions = listOf(
+                Triple(Icons.Filled.Person, L("Add Consumer", "உறுப்பினரைச் சேர்"), "consumers"),
+                Triple(Icons.Filled.Search, L("Search Consumer", "உறுப்பினரைத் தேடு"), "consumers"),
+                Triple(Icons.Filled.Create, L("Enter Milk Details", "பால் விவரம் பதிவு"), "entry"),
+                Triple(Icons.Filled.Info, L("Scan Milk Bill", "பால் பில் ஸ்கேன்"), "bill"),
+                Triple(Icons.Filled.List, L("View Reports", "அறிக்கைகளைப் பார்"), "reports"),
+                Triple(Icons.Filled.Share, L("Create Documents", "ஆவணங்களை உருவாக்கு"), "reports"),
             )
-        }
-        item {
-            BigActionCard(
-                icon = Icons.Filled.Search,
-                title = L("Search Consumer", "உறுப்பினரைத் தேடு"),
-                subtitle = L("Find by name or Member ID", "பெயர் அல்லது எண்ணால் தேடு"),
-                onClick = { onOpen("consumers") },
-            )
-        }
-        item {
-            BigActionCard(
-                icon = Icons.Filled.Create,
-                title = L("Enter Milk Details", "பால் விவரம் பதிவு"),
-                subtitle = L("Morning and evening entry", "காலை மற்றும் மாலை பதிவு"),
-                onClick = { onOpen("entry") },
-            )
-        }
-        item {
-            BigActionCard(
-                icon = Icons.Filled.Info,
-                title = L("Scan Milk Bill", "பால் பில் ஸ்கேன்"),
-                subtitle = L("Camera or gallery + OCR", "கேமரா அல்லது கேலரி + OCR"),
-                onClick = { onOpen("bill") },
-            )
-        }
-        item {
-            BigActionCard(
-                icon = Icons.Filled.List,
-                title = L("View Reports", "அறிக்கைகளைப் பார்"),
-                subtitle = L("Monthly totals and statements", "மாத கணக்கு மற்றும் அறிக்கை"),
-                onClick = { onOpen("reports") },
-            )
-        }
-        item {
-            BigActionCard(
-                icon = Icons.Filled.Share,
-                title = L("Create Documents", "ஆவணங்களை உருவாக்கு"),
-                subtitle = L("Open reports and share them", "அறிக்கையைத் திறந்து பகிர்"),
-                onClick = { onOpen("reports") },
-            )
-        }
-        item {
-            BigActionCard(
-                icon = Icons.Filled.Settings,
-                title = L("Settings", "அமைப்புகள்"),
-                subtitle = L("Language and app information", "மொழி மற்றும் செயலி விவரம்"),
-                onClick = { onOpen("settings") },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                actions.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { (icon, title, route) ->
+                            ActionTile(icon, title, Modifier.weight(1f)) { onOpen(route) }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                ActionTile(
+                    Icons.Filled.Settings,
+                    L("Settings", "அமைப்புகள்"),
+                    Modifier.fillMaxWidth(),
+                ) { onOpen("settings") }
+            }
         }
     }
 }
@@ -199,6 +178,43 @@ private fun SummaryBox(modifier: Modifier = Modifier, label: String, value: Stri
             )
             Spacer(Modifier.height(6.dp))
             Text(value, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun ActionTile(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 92.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                title,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
