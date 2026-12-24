@@ -1,8 +1,9 @@
 package com.milkmanagement.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,19 +21,28 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonSearch
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,28 +53,42 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.Consumer
 import com.milkmanagement.app.ui.MainViewModel
-import com.milkmanagement.app.ui.components.EmptyState
+import com.milkmanagement.app.ui.components.DairyCard
+import com.milkmanagement.app.ui.components.DairyEmptyState
+import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.L
+import com.milkmanagement.app.ui.components.OutlinedDairyButton
+import com.milkmanagement.app.ui.components.PrimaryDairyButton
+import com.milkmanagement.app.ui.theme.DfError
+import com.milkmanagement.app.ui.theme.DfOnPrimary
+import com.milkmanagement.app.ui.theme.DfOnSurface
+import com.milkmanagement.app.ui.theme.DfOnSurfaceVariant
+import com.milkmanagement.app.ui.theme.DfOutline
+import com.milkmanagement.app.ui.theme.DfOutlineVariant
+import com.milkmanagement.app.ui.theme.DfPrimary
+import com.milkmanagement.app.ui.theme.DfSecondary
+import com.milkmanagement.app.ui.theme.DfSurface
+import com.milkmanagement.app.ui.theme.DfSurfaceLowest
+import com.milkmanagement.app.ui.theme.DfText
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var formOpen by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Consumer?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -87,97 +113,206 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
             it.memberCode.contains(query, ignoreCase = true)
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                label = {
-                    Text(L("Search by name or Member ID", "பெயர் அல்லது உறுப்பினர் எண்ணால் தேடு"))
-                },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DfSurface),
+    ) {
+        DairyHeader(
+            title = L("Members", "உறுப்பினர்கள்"),
+            subtitle = String.format(Locale.US, "%d ", consumers.size) +
+                L("registered dairy members", "பதிவு செய்யப்பட்ட உறுப்பினர்கள்"),
+            trailing = {
+                Surface(
+                    onClick = { formOpen = true },
+                    modifier = Modifier.size(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = DfPrimary,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = L("Add member", "உறுப்பினரைச் சேர்"),
+                            tint = DfOnPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = L("More options", "மேலும் விருப்பங்கள்"),
+                            tint = DfOnSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.background(DfSurfaceLowest),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(L("Add New Member", "புதிய உறுப்பினரைச் சேர்"), style = DfText.BodyMd) },
+                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, tint = DfPrimary) },
+                            onClick = {
+                                menuOpen = false
+                                formOpen = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(L("Import CSV List", "CSV பட்டியல் இறக்கு"), style = DfText.BodyMd) },
+                            leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null, tint = DfPrimary) },
+                            onClick = {
+                                menuOpen = false
+                                importLauncher.launch("*/*")
+                            },
+                        )
+                    }
+                }
+            },
+            extraContent = {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = L(
+                                "Search by member name or ID...",
+                                "உறுப்பினர் பெயர் அல்லது எண் தேடு...",
+                            ),
+                            style = DfText.BodyMd.copy(color = DfOutline),
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = DfOnSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DfPrimary,
+                        unfocusedBorderColor = DfOutlineVariant,
+                        focusedContainerColor = DfSurface,
+                        unfocusedContainerColor = DfSurface,
+                        focusedTextColor = DfOnSurface,
+                        unfocusedTextColor = DfOnSurface,
+                    ),
+                )
+            },
+        )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = { importLauncher.launch("*/*") }) {
-                    Text(
-                        L("Import member list (CSV)", "உறுப்பினர் பட்டியலை இறக்கு (CSV)"),
-                        fontSize = 12.sp,
+        when {
+            consumers.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    DairyEmptyState(
+                        icon = Icons.Outlined.GroupAdd,
+                        title = L("No members yet", "இன்னும் உறுப்பினர்கள் இல்லை"),
+                        subtitle = L(
+                            "Add your first dairy member manually or import your existing member list from a CSV file.",
+                            "முதல் பால் உறுப்பினரைச் சேர்க்கவும் அல்லது CSV கோப்பிலிருந்து உறுப்பினர் பட்டியலை இறக்கவும்.",
+                        ),
+                        action = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PrimaryDairyButton(
+                                    text = L("Add New Member", "புதிய உறுப்பினரைச் சேர்"),
+                                    leadingIcon = Icons.Filled.Add,
+                                    onClick = { formOpen = true },
+                                    minHeight = 48.dp,
+                                )
+                                OutlinedDairyButton(
+                                    text = L("Import CSV List", "CSV பட்டியல் இறக்கு"),
+                                    leadingIcon = Icons.Outlined.UploadFile,
+                                    onClick = { importLauncher.launch("*/*") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        },
                     )
                 }
             }
 
-            when {
-                consumers.isEmpty() -> EmptyState(
-                    L(
-                        "No consumers added yet. Tap + to add the first member.",
-                        "இன்னும் உறுப்பினர்கள் சேர்க்கப்படவில்லை. + அழுத்தி முதல் உறுப்பினரைச் சேர்க்கவும்.",
+            filtered.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    DairyEmptyState(
+                        icon = Icons.Outlined.PersonSearch,
+                        title = L("No members found", "உறுப்பினர்கள் இல்லை"),
+                        subtitle = L(
+                            "Try another name or Member ID, or add a new member.",
+                            "வேறு பெயர் அல்லது உறுப்பினர் எண்ணைத் தேடவும், அல்லது புதிய உறுப்பினரைச் சேர்க்கவும்.",
+                        ),
                     )
-                )
-                filtered.isEmpty() -> EmptyState(
-                    L("No member found for this search.", "இந்தத் தேடலுக்கு உறுப்பினர் இல்லை.")
-                )
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(filtered, key = { it.id }) { consumer ->
-                        Card(
+                        DairyCard(
                             onClick = { onOpenProfile(consumer.id) },
-                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = 16.dp,
                         ) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                            CircleShape,
-                                        ),
+                                        .clip(CircleShape)
+                                        .background(DfSecondary),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        consumer.memberCode,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
+                                    Icon(
+                                        imageVector = Icons.Outlined.Person,
+                                        contentDescription = null,
+                                        tint = DfPrimary,
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        consumer.name,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = consumer.name,
+                                        style = DfText.TitleMd,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
-                                        consumer.memberCode + " · " + if (consumer.active) {
-                                            L("Active", "இயக்கத்தில்")
-                                        } else {
-                                            L("Inactive", "நிறுத்தப்பட்டது")
-                                        },
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = consumer.memberCode,
+                                        style = DfText.MonoMd.copy(color = DfOnSurfaceVariant),
+                                        maxLines = 1,
                                     )
                                 }
                                 Icon(
-                                    Icons.Filled.KeyboardArrowRight,
+                                    imageVector = Icons.Filled.ChevronRight,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = DfOnSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -185,41 +320,14 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                 }
             }
         }
-
-        FloatingActionButton(
-            onClick = {
-                editing = null
-                formOpen = true
-            },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = L("Add member", "உறுப்பினரைச் சேர்"))
-        }
     }
 
     if (formOpen) {
         ConsumerFormDialog(
-            initial = editing,
+            initial = null,
             onDismiss = { formOpen = false },
             onSave = { name, phone, address, bank, account, ifsc, rate ->
-                val current = editing
-                if (current == null) {
-                    viewModel.addConsumer(name, phone, address, bank, account, ifsc, rate)
-                } else {
-                    viewModel.updateConsumer(
-                        current.copy(
-                            name = name,
-                            phone = phone,
-                            address = address,
-                            bankName = bank,
-                            accountNo = account,
-                            ifsc = ifsc,
-                            rate = rate,
-                        )
-                    )
-                }
+                viewModel.addConsumer(name, phone, address, bank, account, ifsc, rate)
                 formOpen = false
             },
         )
@@ -243,12 +351,22 @@ fun ConsumerFormDialog(
     val nameError = L("Please enter the name.", "பெயரை உள்ளிடவும்.")
     val rateError = L("Please enter a valid rate.", "சரியான விலையை உள்ளிடவும்.")
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = DfPrimary,
+        unfocusedBorderColor = DfOutlineVariant,
+        focusedContainerColor = DfSurfaceLowest,
+        unfocusedContainerColor = DfSurfaceLowest,
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = DfSurfaceLowest,
+        shape = RoundedCornerShape(16.dp),
         title = {
             Text(
-                if (initial == null) L("Add Consumer", "உறுப்பினரைச் சேர்")
-                else L("Edit Consumer", "உறுப்பினரைத் திருத்து")
+                if (initial == null) L("Add New Member", "புதிய உறுப்பினரைச் சேர்")
+                else L("Edit Member", "உறுப்பினரைத் திருத்து"),
+                style = DfText.HeadlineMd,
             )
         },
         text = {
@@ -261,6 +379,8 @@ fun ConsumerFormDialog(
                     onValueChange = { name = it },
                     label = { Text(L("Name *", "பெயர் *")) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -268,6 +388,8 @@ fun ConsumerFormDialog(
                     onValueChange = { phone = it },
                     label = { Text(L("Phone number", "தொலைபேசி எண்")) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -275,6 +397,8 @@ fun ConsumerFormDialog(
                     value = address,
                     onValueChange = { address = it },
                     label = { Text(L("Address", "முகவரி")) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -282,6 +406,8 @@ fun ConsumerFormDialog(
                     onValueChange = { bank = it },
                     label = { Text(L("Bank name", "வங்கி பெயர்")) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -289,13 +415,17 @@ fun ConsumerFormDialog(
                     onValueChange = { account = it },
                     label = { Text(L("Account number", "கணக்கு எண்")) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = ifsc,
                     onValueChange = { ifsc = it },
-                    label = { Text("IFSC") },
+                    label = { Text("IFSC Code") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -303,31 +433,49 @@ fun ConsumerFormDialog(
                     onValueChange = { rate = it },
                     label = { Text(L("Milk rate (₹ per litre)", "பால் விலை (₹ ஒரு லிட்டர்)")) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text(it, style = DfText.LabelSm.copy(color = DfError))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val parsedRate = rate.toDoubleOrNull()
-                if (name.isBlank()) {
-                    error = nameError
-                } else if (parsedRate == null || parsedRate <= 0) {
-                    error = rateError
-                } else {
-                    onSave(
-                        name.trim(), phone.trim(), address.trim(),
-                        bank.trim(), account.trim(), ifsc.trim(), parsedRate,
-                    )
-                }
-            }) { Text(L("Save", "சேமி")) }
+            Button(
+                onClick = {
+                    val parsedRate = rate.toDoubleOrNull()
+                    if (name.isBlank()) {
+                        error = nameError
+                    } else if (parsedRate == null || parsedRate <= 0) {
+                        error = rateError
+                    } else {
+                        onSave(
+                            name.trim(),
+                            phone.trim(),
+                            address.trim(),
+                            bank.trim(),
+                            account.trim(),
+                            ifsc.trim().uppercase(),
+                            parsedRate,
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DfPrimary,
+                    contentColor = DfOnPrimary,
+                ),
+            ) {
+                Text(L("Save", "சேமி"), style = DfText.LabelLg.copy(color = DfOnPrimary))
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(L("Cancel", "ரத்து")) }
+            TextButton(onClick = onDismiss) {
+                Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
+            }
         },
     )
 }

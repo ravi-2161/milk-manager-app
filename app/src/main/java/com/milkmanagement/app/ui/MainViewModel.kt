@@ -29,6 +29,12 @@ class MainViewModel(
     private val _language = MutableStateFlow(prefs.getString(KEY_LANGUAGE, null))
     val language: StateFlow<String?> = _language.asStateFlow()
 
+    private val _ownerName = MutableStateFlow(prefs.getString(KEY_OWNER_NAME, "") ?: "")
+    val ownerName: StateFlow<String> = _ownerName.asStateFlow()
+
+    private val _centerName = MutableStateFlow(prefs.getString(KEY_CENTER_NAME, "") ?: "")
+    val centerName: StateFlow<String> = _centerName.asStateFlow()
+
     val consumers: StateFlow<List<Consumer>> = repository.consumers.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
@@ -53,6 +59,18 @@ class MainViewModel(
     fun setLanguage(language: String) {
         prefs.edit().putString(KEY_LANGUAGE, language).apply()
         _language.value = language
+    }
+
+    fun setOwnerName(name: String) {
+        val trimmed = name.trim()
+        prefs.edit().putString(KEY_OWNER_NAME, trimmed).apply()
+        _ownerName.value = trimmed
+    }
+
+    fun setCenterName(name: String) {
+        val trimmed = name.trim()
+        prefs.edit().putString(KEY_CENTER_NAME, trimmed).apply()
+        _centerName.value = trimmed
     }
 
     fun addConsumer(
@@ -147,6 +165,8 @@ class MainViewModel(
 
     companion object {
         private const val KEY_LANGUAGE = "language"
+        private const val KEY_OWNER_NAME = "owner_name"
+        private const val KEY_CENTER_NAME = "center_name"
 
         fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
             initializer {
