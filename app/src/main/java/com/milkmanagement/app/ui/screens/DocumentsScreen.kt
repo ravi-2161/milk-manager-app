@@ -228,7 +228,7 @@ fun DocumentsScreen(
     ) {
         DairyHeader(
             title = L("Documents", "ஆவணங்கள்"),
-            subtitle = L("Customer statements & templates", "வாடிக்கையாளர் அறிக்கைகள் & வார்ப்புருக்கள்"),
+            subtitle = L("Customer statements & files", "வாடிக்கையாளர் அறிக்கைகள் & கோப்புகள்"),
             trailing = {
                 Button(
                     onClick = {
@@ -405,34 +405,6 @@ fun DocumentsScreen(
                 }
             }
 
-            // Document Templates
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = L("Document Templates", "ஆவண வார்ப்புருக்கள்"),
-                        style = DfText.TitleMd,
-                    )
-                    TemplateCard(
-                        icon = Icons.Outlined.Description,
-                        title = L("Monthly Milk Statement", "மாதாந்திர பால் அறிக்கை"),
-                        subtitle = L("Daily morning & evening summary", "தினசரி காலை & மாலை சுருக்கம்"),
-                        onUse = {
-                            if (selectedMember == null) noMemberWarning = true
-                            else activeTemplateDialog = DocTemplate.MonthlyStatement
-                        },
-                    )
-                    TemplateCard(
-                        icon = Icons.Outlined.ReceiptLong,
-                        title = L("Member Payout Slip", "உறுப்பினர் ஊதிய ரசீது"),
-                        subtitle = L("Bank transfer & quantity receipt", "வங்கி பரிமாற்றம் & அளவு ரசீது"),
-                        onUse = {
-                            if (selectedMember == null) noMemberWarning = true
-                            else activeTemplateDialog = DocTemplate.PayoutSlip
-                        },
-                    )
-                }
-            }
-
             // Saved Documents (Real generated files only — NO fake sample docs!)
             item {
                 Text(
@@ -447,8 +419,8 @@ fun DocumentsScreen(
                         icon = Icons.Outlined.FolderOpen,
                         title = L("No saved documents yet", "சேமித்த ஆவணங்கள் இல்லை"),
                         subtitle = L(
-                            "Select a member and use a template above to generate real PDF, Word, or Excel documents.",
-                            "உறுப்பினரைத் தேர்ந்தெடுத்து PDF, Word அல்லது Excel ஆவணங்களை உருவாக்கவும்.",
+                            "Select a member and tap Generate New to create a real PDF, Word, or Excel document.",
+                            "உறுப்பினரைத் தேர்ந்தெடுத்து புதிது உருவாக்கு என்பதை அழுத்தி PDF, Word அல்லது Excel ஆவணத்தை உருவாக்கவும்.",
                         ),
                     )
                 }
@@ -616,55 +588,6 @@ fun DocumentsScreen(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun TemplateCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    onUse: () -> Unit,
-) {
-    DairyCard(contentPadding = 16.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            IconSquare(icon = icon, size = 40.dp, iconSize = 20.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = DfText.TitleMd,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = DfText.LabelSm,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Surface(
-                onClick = onUse,
-                modifier = Modifier.heightIn(min = 40.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = DfSecondary,
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = L("Use", "பயன்படுத்து"),
-                        style = DfText.LabelLg.copy(color = DfOnSecondary),
-                    )
-                }
-            }
-        }
     }
 }
 

@@ -27,14 +27,12 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -682,18 +680,14 @@ fun VSpace(height: Int) {
 }
 
 /** Persistent DairyFlow bottom navigation bar on every page (64dp + top 1dp border).
- *  Items: Home, Members, Documents (center), Reports, More — Milk Entry removed from the bar. */
+ *  Items: Home, Members, Documents (center), Reports, Settings — Milk Entry removed from the bar. */
 @Composable
 fun DairyBottomNav(
     currentRoute: String,
-    moreMenuOpen: Boolean,
     onSelect: (String) -> Unit,
-    onToggleMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val moreActive = moreMenuOpen || currentRoute in setOf(
-        "settings", "entry", "verify", "records", "payments"
-    )
+    val settingsActive = currentRoute in setOf("settings", "records", "payments")
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = DfSurfaceLowest,
@@ -708,7 +702,7 @@ fun DairyBottomNav(
             ) {
                 BottomNavItem(
                     label = L("Home", "முகப்பு"),
-                    selected = currentRoute == "dashboard" && !moreMenuOpen,
+                    selected = currentRoute == "dashboard",
                     selectedIcon = Icons.Filled.Home,
                     unselectedIcon = Icons.Outlined.Home,
                     onClick = { onSelect("dashboard") },
@@ -716,7 +710,7 @@ fun DairyBottomNav(
                 )
                 BottomNavItem(
                     label = L("Members", "உறுப்பினர்"),
-                    selected = (currentRoute == "consumers" || currentRoute == "profile") && !moreMenuOpen,
+                    selected = currentRoute == "consumers" || currentRoute == "profile",
                     selectedIcon = Icons.Filled.Group,
                     unselectedIcon = Icons.Outlined.Group,
                     onClick = { onSelect("consumers") },
@@ -724,24 +718,24 @@ fun DairyBottomNav(
                 )
                 // Center Documents menu
                 CenterDocumentsNavItem(
-                    selected = currentRoute == "documents" && !moreMenuOpen,
+                    selected = currentRoute == "documents",
                     onClick = { onSelect("documents") },
                     modifier = Modifier.weight(1f),
                 )
                 BottomNavItem(
                     label = L("Reports", "அறிக்கை"),
-                    selected = currentRoute == "reports" && !moreMenuOpen,
+                    selected = currentRoute == "reports",
                     selectedIcon = Icons.Filled.BarChart,
                     unselectedIcon = Icons.Outlined.BarChart,
                     onClick = { onSelect("reports") },
                     modifier = Modifier.weight(1f),
                 )
                 BottomNavItem(
-                    label = L("More", "மேலும்"),
-                    selected = moreActive,
-                    selectedIcon = Icons.Filled.MoreHoriz,
-                    unselectedIcon = Icons.Outlined.MoreHoriz,
-                    onClick = onToggleMore,
+                    label = L("Settings", "அமைப்புகள்"),
+                    selected = settingsActive,
+                    selectedIcon = Icons.Filled.Settings,
+                    unselectedIcon = Icons.Outlined.Settings,
+                    onClick = { onSelect("settings") },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -832,75 +826,6 @@ private fun BottomNavItem(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Small white menu sheet shown above the bottom bar when "More" is tapped. */
-@Composable
-fun MoreMenuPopup(
-    currentRoute: String,
-    onOpenMilkEntry: () -> Unit,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = DfSurfaceLowest,
-        border = BorderStroke(1.dp, DfOutlineVariant),
-        shadowElevation = 6.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            MoreMenuRow(
-                icon = Icons.Outlined.AddCircleOutline,
-                label = L("Milk Entry", "பால் பதிவு"),
-                selected = currentRoute == "entry" || currentRoute == "verify",
-                onClick = onOpenMilkEntry,
-            )
-            MoreMenuRow(
-                icon = Icons.Outlined.Settings,
-                label = L("Settings", "அமைப்புகள்"),
-                selected = currentRoute == "settings",
-                onClick = onOpenSettings,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MoreMenuRow(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) DfSecondary else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = DfPrimary,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = label,
-            style = DfText.LabelLg.copy(
-                color = if (selected) DfOnSecondary else DfOnSurface
-            ),
         )
     }
 }

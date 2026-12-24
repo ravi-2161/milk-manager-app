@@ -1,7 +1,5 @@
 package com.milkmanagement.app.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,21 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.GroupAdd
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -87,25 +79,6 @@ import kotlinx.coroutines.withContext
 fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
-    var formOpen by remember { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
-
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val text = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() } ?: ""
-                }
-                viewModel.importMembers(text)
-            }
-        }
-    }
 
     val filtered = consumers.filter {
         query.isBlank() ||
@@ -122,54 +95,6 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
             title = L("Members", "உறுப்பினர்கள்"),
             subtitle = String.format(Locale.US, "%d ", consumers.size) +
                 L("registered dairy members", "பதிவு செய்யப்பட்ட உறுப்பினர்கள்"),
-            trailing = {
-                Surface(
-                    onClick = { formOpen = true },
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = DfPrimary,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = L("Add member", "உறுப்பினரைச் சேர்"),
-                            tint = DfOnPrimary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = L("More options", "மேலும் விருப்பங்கள்"),
-                            tint = DfOnSurfaceVariant,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        modifier = Modifier.background(DfSurfaceLowest),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(L("Add New Member", "புதிய உறுப்பினரைச் சேர்"), style = DfText.BodyMd) },
-                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, tint = DfPrimary) },
-                            onClick = {
-                                menuOpen = false
-                                formOpen = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(L("Import CSV List", "CSV பட்டியல் இறக்கு"), style = DfText.BodyMd) },
-                            leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null, tint = DfPrimary) },
-                            onClick = {
-                                menuOpen = false
-                                importLauncher.launch("*/*")
-                            },
-                        )
-                    }
-                }
-            },
             extraContent = {
                 OutlinedTextField(
                     value = query,
@@ -220,28 +145,9 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                         icon = Icons.Outlined.GroupAdd,
                         title = L("No members yet", "இன்னும் உறுப்பினர்கள் இல்லை"),
                         subtitle = L(
-                            "Add your first dairy member manually or import your existing member list from a CSV file.",
-                            "முதல் பால் உறுப்பினரைச் சேர்க்கவும் அல்லது CSV கோப்பிலிருந்து உறுப்பினர் பட்டியலை இறக்கவும்.",
+                            "Add or import members in Settings, then they will appear here.",
+                            "அமைப்புகளில் உறுப்பினர்களைச் சேர்க்கவும் அல்லது இறக்கவும்; பின்னர் இங்கே காட்டப்படும்.",
                         ),
-                        action = {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                PrimaryDairyButton(
-                                    text = L("Add New Member", "புதிய உறுப்பினரைச் சேர்"),
-                                    leadingIcon = Icons.Filled.Add,
-                                    onClick = { formOpen = true },
-                                    minHeight = 48.dp,
-                                )
-                                OutlinedDairyButton(
-                                    text = L("Import CSV List", "CSV பட்டியல் இறக்கு"),
-                                    leadingIcon = Icons.Outlined.UploadFile,
-                                    onClick = { importLauncher.launch("*/*") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        },
                     )
                 }
             }
@@ -257,8 +163,8 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                         icon = Icons.Outlined.PersonSearch,
                         title = L("No members found", "உறுப்பினர்கள் இல்லை"),
                         subtitle = L(
-                            "Try another name or Member ID, or add a new member.",
-                            "வேறு பெயர் அல்லது உறுப்பினர் எண்ணைத் தேடவும், அல்லது புதிய உறுப்பினரைச் சேர்க்கவும்.",
+                            "Try another name or Member ID. Add new members in Settings.",
+                            "வேறு பெயர் அல்லது உறுப்பினர் எண்ணைத் தேடவும். புதிய உறுப்பினர்களை அமைப்புகளில் சேர்க்கவும்.",
                         ),
                     )
                 }
@@ -320,17 +226,6 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                 }
             }
         }
-    }
-
-    if (formOpen) {
-        ConsumerFormDialog(
-            initial = null,
-            onDismiss = { formOpen = false },
-            onSave = { name, phone, address, bank, account, ifsc, rate ->
-                viewModel.addConsumer(name, phone, address, bank, account, ifsc, rate)
-                formOpen = false
-            },
-        )
     }
 }
 

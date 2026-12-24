@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Restore
@@ -95,6 +96,7 @@ fun SettingsScreen(
     var ownerInput by remember(savedOwner) { mutableStateOf(savedOwner) }
     var centerInput by remember(savedCenter) { mutableStateOf(savedCenter) }
     var centerSavedMsg by remember { mutableStateOf<String?>(null) }
+    var memberFormOpen by remember { mutableStateOf(false) }
 
     val versionName = remember {
         try {
@@ -179,6 +181,27 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Members: add & import live only in Settings
+            SectionTitle(L("Members", "உறுப்பினர்கள்"))
+            DairyCard(contentPadding = 6.dp) {
+                SettingsNavRow(
+                    icon = Icons.Outlined.GroupAdd,
+                    title = L("Add New Member", "புதிய உறுப்பினரைச் சேர்"),
+                    subtitle = L("Create a member profile", "உறுப்பினர் விவரத்தை உருவாக்கு"),
+                    onClick = { memberFormOpen = true },
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    color = DfOutlineVariant,
+                )
+                SettingsNavRow(
+                    icon = Icons.Outlined.UploadFile,
+                    title = L("Import Members (CSV)", "உறுப்பினர்களை இறக்கு (CSV)"),
+                    subtitle = L("Add members from Excel CSV", "Excel CSV கோப்பிலிருந்து சேர்"),
+                    onClick = { csvLauncher.launch("*/*") },
+                )
+            }
+
             // Dairy Profile / Center Name
             SectionTitle(L("Dairy Center", "பால் சேகரிப்பு மையம்"))
             DairyCard(contentPadding = 16.dp) {
@@ -268,16 +291,6 @@ fun SettingsScreen(
                     title = L("Payments", "பணம் செலுத்துதல்"),
                     subtitle = L("Member balances & payouts", "உறுப்பினர் நிலுவை & பணம்"),
                     onClick = { onOpen("payments") },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    color = DfOutlineVariant,
-                )
-                SettingsNavRow(
-                    icon = Icons.Outlined.UploadFile,
-                    title = L("Import Members (CSV)", "உறுப்பினர்களை இறக்கு (CSV)"),
-                    subtitle = L("Add members from Excel CSV", "Excel CSV கோப்பிலிருந்து சேர்"),
-                    onClick = { csvLauncher.launch("*/*") },
                 )
             }
 
@@ -477,6 +490,17 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (memberFormOpen) {
+        ConsumerFormDialog(
+            initial = null,
+            onDismiss = { memberFormOpen = false },
+            onSave = { name, phone, address, bank, account, ifsc, rate ->
+                viewModel.addConsumer(name, phone, address, bank, account, ifsc, rate)
+                memberFormOpen = false
+            },
+        )
     }
 
     pendingRestore?.let { uri ->

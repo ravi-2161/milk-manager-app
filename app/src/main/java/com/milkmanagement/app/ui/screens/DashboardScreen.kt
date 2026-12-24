@@ -92,6 +92,8 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
     val todayMorning = todayMorningEntries.sumOf { it.litres }
     val todayEvening = todayEveningEntries.sumOf { it.litres }
     val activeTodayCount = todayEntries.map { it.consumerId }.distinct().size
+    val morningMemberCount = todayMorningEntries.map { it.consumerId }.distinct().size
+    val eveningMemberCount = todayEveningEntries.map { it.consumerId }.distinct().size
     val delta = todayTotal - yesterdayTotal
 
     val displayOwner = ownerName.ifBlank { L("Owner", "உரிமையாளர்") }
@@ -274,17 +276,13 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
                                 .fillMaxHeight(),
                         )
                         SummaryMetricCard(
-                            label = L("Total Members", "மொத்த உறுப்பினர்"),
+                            label = L("Today Total Members", "இன்றைய மொத்த உறுப்பினர்"),
                             icon = Icons.Outlined.Groups,
                             iconTint = DfPrimary,
-                            value = consumers.size.toString(),
+                            value = activeTodayCount.toString(),
                             valueStyle = DfText.DisplayLgMobile,
-                            footText = if (consumers.isEmpty()) {
-                                L("Add your first member", "முதல் உறுப்பினரைச் சேர்")
-                            } else {
-                                String.format(Locale.US, "%d ", activeTodayCount) +
-                                    L("active today", "இன்று செயல்பாட்டில்")
-                            },
+                            footText = L("Morning", "காலை") + " $morningMemberCount · " +
+                                L("Evening", "மாலை") + " $eveningMemberCount",
                             footColor = DfOnSurfaceVariant,
                             modifier = Modifier
                                 .weight(1f)
@@ -334,8 +332,8 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
                         ) {
                             Text(
                                 text = L(
-                                    "Getting started: add members in Members (or import a CSV), then tap Milk Entry to record morning and evening collections.",
-                                    "தொடங்குவதற்கு: உறுப்பினர்கள் பிரிவில் உறுப்பினர்களைச் சேர்க்கவும் (அல்லது CSV இறக்கவும்), பின்னர் பால் பதிவில் காலை மற்றும் மாலை சேகரிப்பைப் பதிவு செய்யுங்கள்.",
+                                    "Getting started: add or import members in Settings, then tap Milk Entry to record morning and evening collections.",
+                                    "தொடங்குவதற்கு: அமைப்புகளில் உறுப்பினர்களைச் சேர்க்கவும் அல்லது இறக்கவும், பின்னர் பால் பதிவில் காலை மற்றும் மாலை சேகரிப்பைப் பதிவு செய்யுங்கள்.",
                                 ),
                                 style = DfText.BodyMd.copy(color = DfOnSurface),
                             )
@@ -524,7 +522,7 @@ private fun SummaryMetricCard(
                         fontWeight = if (footColor == DfPrimary) FontWeight.Medium else FontWeight.Normal,
                         fontFeatureSettings = "tnum",
                     ),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

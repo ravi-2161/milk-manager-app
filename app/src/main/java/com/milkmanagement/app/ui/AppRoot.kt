@@ -2,8 +2,6 @@ package com.milkmanagement.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,11 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.milkmanagement.app.ui.components.DairyBottomNav
 import com.milkmanagement.app.ui.components.LocalLanguage
-import com.milkmanagement.app.ui.components.MoreMenuPopup
 import com.milkmanagement.app.ui.screens.ConsumersScreen
 import com.milkmanagement.app.ui.screens.DashboardScreen
 import com.milkmanagement.app.ui.screens.DocumentsScreen
@@ -70,13 +66,11 @@ fun AppRoot(viewModel: MainViewModel) {
         var profileId by remember { mutableLongStateOf(-1L) }
         var docMemberId by remember { mutableLongStateOf(-1L) }
         var milkDraft by remember { mutableStateOf(MilkEntryDraft()) }
-        var moreMenuOpen by remember { mutableStateOf(false) }
 
         // Bottom navigation is present on every page.
         val showBottomNav = true
 
         fun navigate(target: String, id: Long = -1L) {
-            moreMenuOpen = false
             val resolved = if (target == "bill") "entry" else target
             when (resolved) {
                 "profile" -> if (id > 0) profileId = id
@@ -87,10 +81,6 @@ fun AppRoot(viewModel: MainViewModel) {
         }
 
         fun goBack() {
-            if (moreMenuOpen) {
-                moreMenuOpen = false
-                return
-            }
             when (route) {
                 "verify" -> route = "entry"
                 "entry" -> {
@@ -103,7 +93,7 @@ fun AppRoot(viewModel: MainViewModel) {
             }
         }
 
-        BackHandler(enabled = route != "dashboard" || moreMenuOpen) {
+        BackHandler(enabled = route != "dashboard") {
             goBack()
         }
 
@@ -188,25 +178,6 @@ fun AppRoot(viewModel: MainViewModel) {
                     )
                 }
 
-                // Scrim + More Menu Popup anchored right above the bottom bar
-                if (showBottomNav && moreMenuOpen) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.08f))
-                            .clickable(
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
-                            ) { moreMenuOpen = false },
-                    )
-                    MoreMenuPopup(
-                        currentRoute = route,
-                        onOpenMilkEntry = { navigate("entry") },
-                        onOpenSettings = { navigate("settings") },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
-
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
@@ -218,9 +189,7 @@ fun AppRoot(viewModel: MainViewModel) {
             if (showBottomNav) {
                 DairyBottomNav(
                     currentRoute = route,
-                    moreMenuOpen = moreMenuOpen,
                     onSelect = { target -> navigate(target) },
-                    onToggleMore = { moreMenuOpen = !moreMenuOpen },
                 )
             }
         }
