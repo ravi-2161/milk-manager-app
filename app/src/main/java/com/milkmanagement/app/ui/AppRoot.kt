@@ -72,7 +72,8 @@ fun AppRoot(viewModel: MainViewModel) {
         var milkDraft by remember { mutableStateOf(MilkEntryDraft()) }
         var moreMenuOpen by remember { mutableStateOf(false) }
 
-        val showBottomNav = route in setOf("dashboard", "consumers", "reports", "documents", "settings")
+        // Bottom navigation is present on every page.
+        val showBottomNav = true
 
         fun navigate(target: String, id: Long = -1L) {
             moreMenuOpen = false
@@ -200,7 +201,7 @@ fun AppRoot(viewModel: MainViewModel) {
                     )
                     MoreMenuPopup(
                         currentRoute = route,
-                        onOpenDocuments = { navigate("documents") },
+                        onOpenMilkEntry = { navigate("entry") },
                         onOpenSettings = { navigate("settings") },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )

@@ -1,5 +1,6 @@
 package com.milkmanagement.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,7 +39,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +97,14 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
     val displayOwner = ownerName.ifBlank { L("Owner", "உரிமையாளர்") }
     val displayCenter = centerName.ifBlank {
         L("My Collection Center", "என் பால் சேகரிப்பு மையம்")
+    }
+
+    val listState = rememberLazyListState()
+    // Welcome bar hides while scrolling down and returns at the top of the list.
+    val showWelcome by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40
+        }
     }
 
     val deltaText = when {
@@ -178,41 +190,45 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
                     color = DfOutlineVariant,
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(
-                            text = L("Welcome, $displayOwner", "வணக்கம், $displayOwner"),
-                            style = DfText.HeadlineMd,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = displayCenter,
-                            style = DfText.BodyMd.copy(color = DfOnSurfaceVariant),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                AnimatedVisibility(visible = showWelcome) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = L("Welcome, $displayOwner", "வணக்கம், $displayOwner"),
+                                    style = DfText.HeadlineMd,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = displayCenter,
+                                    style = DfText.BodyMd.copy(color = DfOnSurfaceVariant),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            StatusPill(
+                                text = L("Center Open", "மையம் திறந்துள்ளது"),
+                                style = PillStyle.Success,
+                                icon = Icons.Outlined.CheckCircle,
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
                     }
-                    StatusPill(
-                        text = L("Center Open", "மையம் திறந்துள்ளது"),
-                        style = PillStyle.Success,
-                        icon = Icons.Outlined.CheckCircle,
-                    )
                 }
-
-                HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
             }
         }
 
         // Scrollable Body
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),

@@ -681,7 +681,8 @@ fun VSpace(height: Int) {
     Spacer(Modifier.height(height.dp))
 }
 
-/** Persistent DairyFlow bottom navigation bar matching Stitch (64dp height + top 1dp border). */
+/** Persistent DairyFlow bottom navigation bar on every page (64dp + top 1dp border).
+ *  Items: Home, Members, Documents (center), Reports, More — Milk Entry removed from the bar. */
 @Composable
 fun DairyBottomNav(
     currentRoute: String,
@@ -690,7 +691,9 @@ fun DairyBottomNav(
     onToggleMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val moreActive = moreMenuOpen || currentRoute == "documents" || currentRoute == "settings"
+    val moreActive = moreMenuOpen || currentRoute in setOf(
+        "settings", "entry", "verify", "records", "payments"
+    )
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = DfSurfaceLowest,
@@ -712,19 +715,17 @@ fun DairyBottomNav(
                     modifier = Modifier.weight(1f),
                 )
                 BottomNavItem(
-                    label = L("Milk Entry", "பால் பதிவு"),
-                    selected = (currentRoute == "entry" || currentRoute == "verify") && !moreMenuOpen,
-                    selectedIcon = Icons.Filled.AddCircle,
-                    unselectedIcon = Icons.Outlined.AddCircleOutline,
-                    onClick = { onSelect("entry") },
-                    modifier = Modifier.weight(1f),
-                )
-                BottomNavItem(
                     label = L("Members", "உறுப்பினர்"),
-                    selected = currentRoute == "consumers" && !moreMenuOpen,
+                    selected = (currentRoute == "consumers" || currentRoute == "profile") && !moreMenuOpen,
                     selectedIcon = Icons.Filled.Group,
                     unselectedIcon = Icons.Outlined.Group,
                     onClick = { onSelect("consumers") },
+                    modifier = Modifier.weight(1f),
+                )
+                // Center Documents menu
+                CenterDocumentsNavItem(
+                    selected = currentRoute == "documents" && !moreMenuOpen,
+                    onClick = { onSelect("documents") },
                     modifier = Modifier.weight(1f),
                 )
                 BottomNavItem(
@@ -745,6 +746,55 @@ fun DairyBottomNav(
                 )
             }
         }
+    }
+}
+
+/** Raised center Documents button in the bottom navigation bar. */
+@Composable
+private fun CenterDocumentsNavItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelColor = if (selected) DfPrimary else DfOnSurfaceVariant
+    Column(
+        modifier = modifier
+            .height(64.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(DfPrimary)
+                .border(
+                    width = if (selected) 2.dp else 0.dp,
+                    color = DfSecondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Description,
+                contentDescription = L("Documents", "ஆவணங்கள்"),
+                tint = DfOnPrimary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = L("Documents", "ஆவணங்கள்"),
+            style = DfText.LabelSm.copy(
+                fontSize = 11.sp,
+                color = labelColor,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -790,7 +840,7 @@ private fun BottomNavItem(
 @Composable
 fun MoreMenuPopup(
     currentRoute: String,
-    onOpenDocuments: () -> Unit,
+    onOpenMilkEntry: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -808,10 +858,10 @@ fun MoreMenuPopup(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MoreMenuRow(
-                icon = Icons.Outlined.Description,
-                label = L("Documents", "ஆவணங்கள்"),
-                selected = currentRoute == "documents",
-                onClick = onOpenDocuments,
+                icon = Icons.Outlined.AddCircleOutline,
+                label = L("Milk Entry", "பால் பதிவு"),
+                selected = currentRoute == "entry" || currentRoute == "verify",
+                onClick = onOpenMilkEntry,
             )
             MoreMenuRow(
                 icon = Icons.Outlined.Settings,
