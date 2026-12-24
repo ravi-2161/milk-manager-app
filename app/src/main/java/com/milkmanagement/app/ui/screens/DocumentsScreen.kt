@@ -139,11 +139,13 @@ fun DocumentsScreen(
         val headers: List<String>
         val rows: List<List<String>>
         val docDisplayTitle: String
+        val ownerPart = member.accountHolder.takeIf { it.isNotBlank() }
+            ?.let { " · A/C Owner: $it" } ?: ""
 
         when (template) {
             DocTemplate.MonthlyStatement -> {
                 title = "Monthly Milk Statement"
-                subtitle = "${member.name} (${member.memberCode}) · $monthLabel"
+                subtitle = "${member.name} (${member.memberCode})$ownerPart · $monthLabel"
                 docDisplayTitle = "$monthShort Statement — ${member.name}"
                 headers = listOf("Date", "Morning L", "Evening L", "Total L", "Amount")
                 val grouped = memberMonthEntries
@@ -171,13 +173,14 @@ fun DocumentsScreen(
                 val paidAmount = memberMonthPayments.sumOf { it.amount }
                 val balance = totalAmount - paidAmount
                 title = "Member Payout Slip"
-                subtitle = "${member.name} (${member.memberCode}) · $monthLabel"
+                subtitle = "${member.name} (${member.memberCode})$ownerPart · $monthLabel"
                 docDisplayTitle = "$monthShort Payout — ${member.name}"
                 headers = listOf("Field", "Value")
                 rows = listOf(
                     listOf("Member ID", member.memberCode),
                     listOf("Member Name", member.name),
                     listOf("Bank Name", member.bankName.ifBlank { "-" }),
+                    listOf("Account Owner", member.accountHolder.ifBlank { "-" }),
                     listOf("Account Number", member.accountNo.ifBlank { "-" }),
                     listOf("IFSC Code", member.ifsc.ifBlank { "-" }),
                     listOf("Period", monthLabel),
@@ -192,7 +195,7 @@ fun DocumentsScreen(
         val (file, mime) = when (format) {
             "DOCX" -> DocumentGenerator.writeDocx(context, title, subtitle, headers, rows) to
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            "XLSX" -> DocumentGenerator.writeXlsx(context, title, headers, rows) to
+            "XLSX" -> DocumentGenerator.writeXlsx(context, title, headers, rows, subtitle) to
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             else -> DocumentGenerator.writePdf(context, title, subtitle, headers, rows) to
                 "application/pdf"

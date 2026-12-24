@@ -16,6 +16,7 @@ data class Consumer(
     val phone: String = "",
     val address: String = "",
     val bankName: String = "",
+    val accountHolder: String = "",
     val accountNo: String = "",
     val ifsc: String = "",
     val rate: Double = 40.0,

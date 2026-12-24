@@ -233,12 +233,13 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
 fun ConsumerFormDialog(
     initial: Consumer?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, Double) -> Unit,
+    onSave: (String, String, String, String, String, String, String, Double) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var phone by remember { mutableStateOf(initial?.phone ?: "") }
     var address by remember { mutableStateOf(initial?.address ?: "") }
     var bank by remember { mutableStateOf(initial?.bankName ?: "") }
+    var accountHolder by remember { mutableStateOf(initial?.accountHolder ?: "") }
     var account by remember { mutableStateOf(initial?.accountNo ?: "") }
     var ifsc by remember { mutableStateOf(initial?.ifsc ?: "") }
     var rate by remember { mutableStateOf(initial?.rate?.toString() ?: "40") }
@@ -306,6 +307,16 @@ fun ConsumerFormDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
+                    value = accountHolder,
+                    onValueChange = { accountHolder = it },
+                    label = { Text(L("Bank account owner name", "வங்கி கணக்கு உரிமையாளர் பெயர்")) },
+                    placeholder = { Text(L("Same as member, or spouse / family name", "உறுப்பினர் பெயரோ, மனைவி / குடும்பத்தினர் பெயரோ")) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
                     value = account,
                     onValueChange = { account = it },
                     label = { Text(L("Account number", "கணக்கு எண்")) },
@@ -352,6 +363,7 @@ fun ConsumerFormDialog(
                             phone.trim(),
                             address.trim(),
                             bank.trim(),
+                            accountHolder.trim(),
                             account.trim(),
                             ifsc.trim().uppercase(),
                             parsedRate,

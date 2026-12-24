@@ -9,6 +9,7 @@ object CsvImport {
         val phone: String,
         val address: String,
         val bankName: String,
+        val accountHolder: String,
         val accountNo: String,
         val ifsc: String,
         val rate: Double?,
@@ -52,17 +53,30 @@ object CsvImport {
         val header = if (isHeader(first)) first.map { it.lowercase() } else null
         val dataLines = if (header != null) lines.drop(1) else lines
 
-        fun column(vararg keys: String): Int? {
+        fun column(vararg keys: String, exclude: List<String> = emptyList()): Int? {
             if (header == null) return null
-            return header.indexOfFirst { h -> keys.any { h.contains(it) } }.takeIf { it >= 0 }
+            return header.indexOfFirst { h ->
+                keys.any { h.contains(it) } && exclude.none { h.contains(it) }
+            }.takeIf { it >= 0 }
         }
 
-        val codeCol = column("member id", "member code", "code", "id")
-        val nameCol = column("name", "பெயர்")
+        val ownerExclude = listOf(
+            "holder", "owner", "account name", "உரிமையாளர்", "கணக்கு பெயர்", "பெயர்",
+        )
+        val codeCol = column("member id", "member code", "code", "id", exclude = ownerExclude)
+        val nameCol = column(
+            "name", "பெயர்",
+            exclude = (ownerExclude + listOf("bank", "account", "வங்கி", "கணக்கு"))
+                .filterNot { it == "பெயர்" },
+        )
         val phoneCol = column("phone", "mobile", "தொலைபேசி")
         val addressCol = column("address", "முகவரி")
-        val bankCol = column("bank", "வங்கி")
-        val accountCol = column("account", "a/c", "கணக்கு")
+        val accountHolderCol = column(
+            "account holder", "account owner", "account name", "holder", "owner",
+            "உரிமையாளர்", "கணக்கு பெயர்", "கணக்கு உரிமையாளர்",
+        )
+        val bankCol = column("bank", "வங்கி", exclude = ownerExclude + listOf("ifsc"))
+        val accountCol = column("account", "a/c", "கணக்கு", exclude = ownerExclude + listOf("ifsc"))
         val ifscCol = column("ifsc")
         val rateCol = column("rate", "price", "விலை")
 
@@ -79,6 +93,7 @@ object CsvImport {
                 phone = if (phoneCol != null) value(phoneCol) else fields.getOrElse(2) { "" },
                 address = if (addressCol != null) value(addressCol) else fields.getOrElse(3) { "" },
                 bankName = if (bankCol != null) value(bankCol) else fields.getOrElse(4) { "" },
+                accountHolder = if (accountHolderCol != null) value(accountHolderCol) else "",
                 accountNo = if (accountCol != null) value(accountCol) else fields.getOrElse(5) { "" },
                 ifsc = if (ifscCol != null) value(ifscCol) else fields.getOrElse(6) { "" },
                 rate = (if (rateCol != null) value(rateCol) else fields.getOrElse(7) { "" })

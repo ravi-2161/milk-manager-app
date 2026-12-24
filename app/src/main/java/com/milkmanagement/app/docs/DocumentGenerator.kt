@@ -163,12 +163,16 @@ object DocumentGenerator {
         title: String,
         headers: List<String>,
         rows: List<List<String>>,
+        subtitle: String = "",
     ): File {
         val sheet = StringBuilder()
         sheet.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
-        sheet.append(sheetRow(1, headers))
-        rows.forEachIndexed { index, row -> sheet.append(sheetRow(index + 2, row)) }
+        var nextRow = 1
+        sheet.append(sheetRow(nextRow++, listOf(title)))
+        if (subtitle.isNotBlank()) sheet.append(sheetRow(nextRow++, listOf(subtitle)))
+        sheet.append(sheetRow(nextRow++, headers))
+        rows.forEach { row -> sheet.append(sheetRow(nextRow++, row)) }
         sheet.append("</sheetData></worksheet>")
 
         val entries = linkedMapOf(

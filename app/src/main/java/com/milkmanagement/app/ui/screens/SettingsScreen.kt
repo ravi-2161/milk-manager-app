@@ -496,8 +496,8 @@ fun SettingsScreen(
         ConsumerFormDialog(
             initial = null,
             onDismiss = { memberFormOpen = false },
-            onSave = { name, phone, address, bank, account, ifsc, rate ->
-                viewModel.addConsumer(name, phone, address, bank, account, ifsc, rate)
+            onSave = { name, phone, address, bank, accountHolder, account, ifsc, rate ->
+                viewModel.addConsumer(name, phone, address, bank, accountHolder, account, ifsc, rate)
                 memberFormOpen = false
             },
         )
