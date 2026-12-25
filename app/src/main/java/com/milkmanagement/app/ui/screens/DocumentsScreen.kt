@@ -151,6 +151,71 @@ private fun mimeFor(format: String): String = when (format) {
     else -> "application/pdf"
 }
 
+/** Optional member filter shared by every format dialog; "All Members" is the default. */
+@Composable
+private fun OptionalMemberSelector(
+    consumers: List<com.milkmanagement.app.data.Consumer>,
+    selectedId: Long,
+    onSelect: (Long) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val chosen = consumers.firstOrNull { it.id == selectedId }
+    val label = chosen?.let { "${it.name} (${it.memberCode})" }
+        ?: L("All Members", "அனைத்து உறுப்பினர்கள்")
+    Text(
+        text = L("Select Member (optional)", "உறுப்பினரைத் தேர்ந்தெடு (விருப்பம்)"),
+        style = DfText.LabelSm,
+    )
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(DfSurfaceLow)
+                .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, style = DfText.BodyMd, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                tint = DfOnSurfaceVariant,
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(DfSurfaceLowest),
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        L("All Members", "அனைத்து உறுப்பினர்கள்"),
+                        style = DfText.BodyMd,
+                    )
+                },
+                onClick = {
+                    onSelect(-1L)
+                    expanded = false
+                },
+            )
+            consumers.forEach { member ->
+                DropdownMenuItem(
+                    text = { Text("${member.name} (${member.memberCode})", style = DfText.BodyMd) },
+                    onClick = {
+                        onSelect(member.id)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun DocumentsScreen(
     viewModel: MainViewModel,
@@ -314,10 +379,14 @@ fun DocumentsScreen(
             "Secretary Name & Mobile No. $SECRETARY",
             periodLine,
         )
+        val scopedConsumers = if (selectedDialogMemberId > 0L) {
+            consumers.filter { it.id == selectedDialogMemberId }
+        } else consumers
+        val scopedIds = scopedConsumers.map { it.id }.toSet()
         val byConsumer = entries
-            .filter { it.dateKey in effectiveFrom..effectiveTo }
+            .filter { it.dateKey in effectiveFrom..effectiveTo && it.consumerId in scopedIds }
             .groupBy { it.consumerId }
-        val sortedMembers = consumers.sortedBy {
+        val sortedMembers = scopedConsumers.sortedBy {
             it.memberCode.removePrefix("M").toIntOrNull() ?: Int.MAX_VALUE
         }
         var totalQty = 0.0
@@ -458,9 +527,11 @@ fun DocumentsScreen(
             .filter { it.isNotBlank() }
             .map { line -> line.split("|", ",").map { cell -> cell.trim() } }
         val displayTitle = titleInput.trim().ifBlank { custom.name }
-        val fileStem = "$CENTER_NAME - $formatLabel - $displayTitle"
+        val chosenMember = consumers.firstOrNull { it.id == selectedDialogMemberId }
+        val detail = if (chosenMember != null) "$displayTitle - ${chosenMember.memberCode} ${chosenMember.name}" else displayTitle
+        val fileStem = "$CENTER_NAME - $formatLabel - $detail"
         val fileName = DocumentLayout.identifiableFileName(
-            CENTER_NAME, formatLabel, displayTitle, extFor(fileFormat),
+            CENTER_NAME, formatLabel, detail, extFor(fileFormat),
         )
         val effectiveHeaders = parsedHeaders.ifEmpty {
             (1..(parsedRows.maxOfOrNull { it.size } ?: 1)).map { "Column $it" }
@@ -470,7 +541,10 @@ fun DocumentsScreen(
             fileFormat = fileFormat,
             title = displayTitle,
             subtitle = "$CENTER_NAME · User-defined format (no automatic calculation)",
-            headerLines = listOfNotNull(custom.notes.trim().takeIf { it.isNotBlank() }),
+            headerLines = listOfNotNull(
+                custom.notes.trim().takeIf { it.isNotBlank() },
+                chosenMember?.let { "Member: ${it.name} (${it.memberCode})" },
+            ),
             headers = effectiveHeaders,
             rows = parsedRows,
             fileStem = fileStem,
@@ -590,7 +664,10 @@ fun DocumentsScreen(
                             "$CENTER_NAME · 9 columns · Account Owner as payee",
                             "$CENTER_NAME · 9 நிரல்கள் · கணக்கு உரிமையாளர் பெயர்",
                         ),
-                        onGenerate = { activeBuiltIn = BuiltInFormat.IncentiveSheet },
+                        onGenerate = {
+                            selectedDialogMemberId = -1L
+                            activeBuiltIn = BuiltInFormat.IncentiveSheet
+                        },
                     )
                 }
                 item {
@@ -1026,48 +1103,12 @@ fun DocumentsScreen(
                             ),
                             style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
                         )
-                    } else if (consumers.isNotEmpty()) {
-                        var dialogMemberOpen by remember { mutableStateOf(false) }
-                        val chosenMember = consumers.firstOrNull { it.id == selectedDialogMemberId }
-                            ?: consumers.first()
-                        Text(text = L("Select Member", "உறுப்பினரைத் தேர்ந்தெடு"), style = DfText.LabelSm)
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(DfSurfaceLow)
-                                    .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
-                                    .clickable { dialogMemberOpen = true }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text("${chosenMember.name} (${chosenMember.memberCode})", style = DfText.BodyMd)
-                                Icon(
-                                    imageVector = Icons.Outlined.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = DfOnSurfaceVariant,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = dialogMemberOpen,
-                                onDismissRequest = { dialogMemberOpen = false },
-                                modifier = Modifier.background(DfSurfaceLowest),
-                            ) {
-                                consumers.forEach { member ->
-                                    DropdownMenuItem(
-                                        text = { Text("${member.name} (${member.memberCode})", style = DfText.BodyMd) },
-                                        onClick = {
-                                            selectedDialogMemberId = member.id
-                                            dialogMemberOpen = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
                     }
+                    OptionalMemberSelector(
+                        consumers = consumers,
+                        selectedId = selectedDialogMemberId,
+                        onSelect = { selectedDialogMemberId = it },
+                    )
                     if (noMemberWarning) {
                         Text(
                             text = L("Please add a member in Settings first.", "முதலில் Settings-ல் உறுப்பினரைச் சேர்க்கவும்."),
@@ -1117,6 +1158,11 @@ fun DocumentsScreen(
                             "மதிப்புகளையும் கணக்கீடுகளையும் நீங்களே உள்ளிடவும். ஒரு வரிக்கு ஒரு பதிவு, நிரல்களை | அல்லது கொமாவால் பிரிக்கவும்.",
                         ),
                         style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                    OptionalMemberSelector(
+                        consumers = consumers,
+                        selectedId = selectedDialogMemberId,
+                        onSelect = { selectedDialogMemberId = it },
                     )
                     OutlinedTextField(
                         value = customTitle,
