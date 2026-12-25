@@ -5,26 +5,34 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,13 +62,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -73,8 +78,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,7 +129,7 @@ private val format1Headers = listOf(
     "Eligible Incentive in Rs.",
 )
 
-private enum class BuiltInFormat { IncentiveSheet, MonthlyStatement, PayoutSlip }
+private enum class BuiltInFormat { IncentiveSheet, MonthlyStatement }
 
 private fun formatIncentive(value: Double): String {
     val text = String.format(Locale.US, "%.2f", value)
@@ -152,7 +159,6 @@ fun DocumentsScreen(
 ) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
-    val payments by viewModel.payments.collectAsStateWithLifecycle()
     val customFormats by viewModel.customFormats.collectAsStateWithLifecycle()
     val savedDocs by viewModel.generatedDocuments.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -162,6 +168,13 @@ fun DocumentsScreen(
         "புதிய வடிவம் database-ல் சேமிக்கப்பட்டது. ஆவணம் உருவாக்க Generate அழுத்தவும்.",
     )
     var tabIndex by remember { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    LaunchedEffect(pagerState.currentPage) {
+        tabIndex = pagerState.currentPage
+    }
+    LaunchedEffect(tabIndex) {
+        if (pagerState.currentPage != tabIndex) pagerState.animateScrollToPage(tabIndex)
+    }
     var generatedBannerText by remember { mutableStateOf<String?>(null) }
     var lastGeneratedDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
     var viewingDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
@@ -342,8 +355,6 @@ fun DocumentsScreen(
         val memberMonthEntries = entries
             .filter { it.consumerId == member.id && DateUtils.monthOf(it.dateKey) == currentMonthKey }
             .sortedByDescending { it.dateKey }
-        val memberMonthPayments = payments
-            .filter { it.consumerId == member.id && DateUtils.monthOf(it.dateKey) == currentMonthKey }
 
         val formatLabel: String
         val title: String
@@ -371,31 +382,6 @@ fun DocumentsScreen(
                         String.format(Locale.US, "%.0f", amt),
                     )
                 }.ifEmpty { listOf(listOf(monthLabel, "0.0", "0.0", "0.0", "0")) }
-            }
-
-            BuiltInFormat.PayoutSlip -> {
-                val totalLitres = memberMonthEntries.sumOf { it.litres }
-                val totalAmount = memberMonthEntries.sumOf { it.amount }
-                val paidAmount = memberMonthPayments.sumOf { it.amount }
-                val balance = totalAmount - paidAmount
-                formatLabel = "Member Payout Slip"
-                title = formatLabel
-                detail = "$monthLabel - ${member.memberCode} ${member.name}"
-                headers = listOf("Field", "Value")
-                rows = listOf(
-                    listOf("Member ID", member.memberCode),
-                    listOf("Member Name", member.name),
-                    listOf("Bank Name", member.bankName.ifBlank { "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.," }),
-                    listOf("Branch Name", member.branchName.ifBlank { "KACHIRAPALAYAM" }),
-                    listOf("Account Owner", member.accountHolder.ifBlank { "-" }),
-                    listOf("Account Number", member.accountNo.ifBlank { "-" }),
-                    listOf("IFSC Code", member.ifsc.ifBlank { "-" }),
-                    listOf("Period", monthLabel),
-                    listOf("Total Quantity", String.format(Locale.US, "%.1f L", totalLitres)),
-                    listOf("Gross Amount", String.format(Locale.US, "Rs %.2f", totalAmount)),
-                    listOf("Paid This Month", String.format(Locale.US, "Rs %.2f", paidAmount)),
-                    listOf("Balance Payable", String.format(Locale.US, "Rs %.2f", balance)),
-                )
             }
         }
 
@@ -477,94 +463,114 @@ fun DocumentsScreen(
             subtitle = L("All formats & saved documents", "அனைத்து வடிவங்கள் & சேமித்த ஆவணங்கள்"),
         )
 
-        TabRow(
-            selectedTabIndex = tabIndex,
-            containerColor = DfSurface,
-            contentColor = DfPrimary,
-            indicator = { positions ->
-                TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(positions[tabIndex]),
-                    color = DfPrimary,
-                )
-            },
+        // Dock-style two-option bar with a sliding selection pill (swipeable too).
+        var dockDrag by remember { mutableStateOf(0f) }
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .height(48.dp)
+                .background(DfSurfaceLow, RoundedCornerShape(16.dp))
+                .border(1.dp, DfOutlineVariant, RoundedCornerShape(16.dp))
+                .padding(4.dp)
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dockDrag = 0f },
+                        onHorizontalDrag = { _, amount -> dockDrag += amount },
+                        onDragEnd = {
+                            if (kotlin.math.abs(dockDrag) > 40f) {
+                                tabIndex = if (dockDrag < 0) 1 else 0
+                            }
+                            dockDrag = 0f
+                        },
+                        onDragCancel = { dockDrag = 0f },
+                    )
+                },
         ) {
-            Tab(
-                selected = tabIndex == 0,
-                onClick = { tabIndex = 0 },
-                text = {
-                    Text(
-                        text = L("All Formats", "அனைத்து வடிவங்கள்"),
-                        style = DfText.LabelLg,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                },
+            val dockSlide by animateFloatAsState(
+                targetValue = if (tabIndex == 0) 0f else 1f,
+                animationSpec = tween(durationMillis = 240),
+                label = "dockSlide",
             )
-            Tab(
-                selected = tabIndex == 1,
-                onClick = { tabIndex = 1 },
-                text = {
-                    Text(
-                        text = L("Create New Format", "புதிய வடிவம் உருவாக்கு"),
-                        style = DfText.LabelLg,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                },
+            Box(
+                modifier = Modifier
+                    .offset(x = (maxWidth / 2) * dockSlide)
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.5f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DfPrimary),
             )
+            Row(modifier = Modifier.fillMaxSize()) {
+                DockOption(
+                    label = L("All Formats", "அனைத்து வடிவங்கள்"),
+                    selected = tabIndex == 0,
+                    onClick = { tabIndex = 0 },
+                    modifier = Modifier.weight(1f),
+                )
+                DockOption(
+                    label = L("New Format", "புதிய வடிவம்"),
+                    selected = tabIndex == 1,
+                    onClick = { tabIndex = 1 },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (generatedBannerText != null) {
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = DfSuccessContainer,
-                        border = BorderStroke(1.dp, DfPrimary),
+        if (generatedBannerText != null) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = DfSuccessContainer,
+                    border = BorderStroke(1.dp, DfPrimary),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CheckCircle,
-                                contentDescription = null,
-                                tint = DfPrimary,
-                                modifier = Modifier.size(20.dp),
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = DfPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = L("Document Generated", "ஆவணம் உருவாக்கப்பட்டது"),
+                                style = DfText.TitleMd.copy(color = DfOnSuccessContainer),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = generatedBannerText!!,
+                                style = DfText.BodyMd.copy(color = DfOnSuccessContainer),
+                            )
+                            lastGeneratedDoc?.let { doc ->
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = L("Document Generated", "ஆவணம் உருவாக்கப்பட்டது"),
-                                    style = DfText.TitleMd.copy(color = DfOnSuccessContainer),
+                                    text = L("Save to Google Drive", "Google Drive-ல் சேமி"),
+                                    style = DfText.LabelLg.copy(color = DfPrimary),
+                                    modifier = Modifier.clickable {
+                                        val file = DocumentLayout.materialize(context, doc)
+                                        DocumentLayout.saveToDrive(context, file, doc.fileName, doc.mimeType)
+                                    },
                                 )
-                                Text(
-                                    text = generatedBannerText!!,
-                                    style = DfText.BodyMd.copy(color = DfOnSuccessContainer),
-                                )
-                                lastGeneratedDoc?.let { doc ->
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = L("Save to Google Drive", "Google Drive-ல் சேமி"),
-                                        style = DfText.LabelLg.copy(color = DfPrimary),
-                                        modifier = Modifier.clickable {
-                                            val file = DocumentLayout.materialize(context, doc)
-                                            DocumentLayout.saveToDrive(context, file, doc.fileName, doc.mimeType)
-                                        },
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
+        }
 
-            if (tabIndex == 0) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f),
+        ) { page ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (page == 0) {
                 item {
                     Text(
                         text = L("All Generated Formats", "அனைத்து வடிவங்கள்"),
@@ -592,20 +598,6 @@ fun DocumentsScreen(
                             else {
                                 selectedDialogMemberId = consumers.first().id
                                 activeBuiltIn = BuiltInFormat.MonthlyStatement
-                            }
-                        },
-                    )
-                }
-                item {
-                    FormatRow(
-                        icon = Icons.Outlined.Description,
-                        title = L("Member Payout Slip", "உறுப்பினர் ஊதிய ரசீது"),
-                        subtitle = L("Bank, quantity, gross, paid and balance", "வங்கி, அளவு, மொத்தம், செலுத்தியது, மீதம்"),
-                        onGenerate = {
-                            if (consumers.isEmpty()) noMemberWarning = true
-                            else {
-                                selectedDialogMemberId = consumers.first().id
-                                activeBuiltIn = BuiltInFormat.PayoutSlip
                             }
                         },
                     )
@@ -898,6 +890,7 @@ fun DocumentsScreen(
                 }
             }
         }
+        }
     }
 
     // -------------------------------------------------- Built-in format generation
@@ -905,7 +898,6 @@ fun DocumentsScreen(
         val heading = when (template) {
             BuiltInFormat.IncentiveSheet -> L("Format 1 — Incentive Amount Sheet", "வடிவம் 1 — ஊக்கத்தொகைப் பட்டியல்")
             BuiltInFormat.MonthlyStatement -> L("Monthly Milk Statement", "மாதாந்திர பால் அறிக்கை")
-            BuiltInFormat.PayoutSlip -> L("Member Payout Slip", "உறுப்பினர் ஊதிய ரசீது")
         }
         AlertDialog(
             onDismissRequest = { activeBuiltIn = null },
@@ -1213,6 +1205,32 @@ fun DocumentsScreen(
                     Text(L("Close", "மூடு"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun DockOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = DfText.LabelLg.copy(
+                color = if (selected) DfOnPrimary else DfOnSurfaceVariant,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

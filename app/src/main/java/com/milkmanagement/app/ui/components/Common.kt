@@ -2,12 +2,16 @@ package com.milkmanagement.app.ui.components
 
 import android.app.DatePickerDialog
 import android.content.Context
+import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,11 +51,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -688,18 +698,62 @@ fun DairyBottomNav(
     modifier: Modifier = Modifier,
 ) {
     val settingsActive = currentRoute in setOf("settings", "records", "payments")
+    val navRoutes = listOf("dashboard", "consumers", "documents", "reports", "settings")
+    val selectedIndex = when {
+        currentRoute == "dashboard" -> 0
+        currentRoute == "consumers" || currentRoute == "profile" -> 1
+        currentRoute == "documents" -> 2
+        currentRoute == "reports" -> 3
+        else -> 4
+    }
+    val slidePosition by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = tween(durationMillis = 260),
+        label = "navSlide",
+    )
+    var swipeConsumed by remember { mutableStateOf(false) }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .pointerInput(navRoutes) {
+                detectHorizontalDragGestures(
+                    onDragStart = { swipeConsumed = false },
+                    onHorizontalDrag = { _, dragAmount ->
+                        if (!swipeConsumed && kotlin.math.abs(dragAmount) > 6f) {
+                            val next = (selectedIndex + if (dragAmount < 0) 1 else -1)
+                                .coerceIn(0, navRoutes.lastIndex)
+                            if (next != selectedIndex) {
+                                swipeConsumed = true
+                                onSelect(navRoutes[next])
+                            }
+                        }
+                    },
+                )
+            },
         color = DfSurfaceLowest,
     ) {
         Column {
             HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
+                val slotWidth = maxWidth / navRoutes.size
+                Box(
+                    modifier = Modifier
+                        .offset(x = slotWidth * slidePosition + 6.dp)
+                        .padding(top = 8.dp)
+                        .size(width = slotWidth - 12.dp, height = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(DfSecondaryContainer.copy(alpha = 0.65f)),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 BottomNavItem(
                     label = L("Home", "முகப்பு"),
                     selected = currentRoute == "dashboard",
@@ -738,6 +792,7 @@ fun DairyBottomNav(
                     onClick = { onSelect("settings") },
                     modifier = Modifier.weight(1f),
                 )
+                }
             }
         }
     }
