@@ -689,7 +689,7 @@ fun VSpace(height: Int) {
     Spacer(Modifier.height(height.dp))
 }
 
-/** Persistent DairyFlow bottom navigation bar on every page (64dp + top 1dp border).
+/** Floating dock-style bottom navigation on every page, with a sliding selection indicator.
  *  Items: Home, Members, Documents (center), Reports, Settings — Milk Entry removed from the bar. */
 @Composable
 fun DairyBottomNav(
@@ -712,41 +712,46 @@ fun DairyBottomNav(
         label = "navSlide",
     )
     var swipeConsumed by remember { mutableStateOf(false) }
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .pointerInput(navRoutes) {
-                detectHorizontalDragGestures(
-                    onDragStart = { swipeConsumed = false },
-                    onHorizontalDrag = { _, dragAmount ->
-                        if (!swipeConsumed && kotlin.math.abs(dragAmount) > 6f) {
-                            val next = (selectedIndex + if (dragAmount < 0) 1 else -1)
-                                .coerceIn(0, navRoutes.lastIndex)
-                            if (next != selectedIndex) {
-                                swipeConsumed = true
-                                onSelect(navRoutes[next])
-                            }
-                        }
-                    },
-                )
-            },
-        color = DfSurfaceLowest,
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Column {
-            HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-            ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .pointerInput(navRoutes) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { swipeConsumed = false },
+                        onHorizontalDrag = { _, dragAmount ->
+                            if (!swipeConsumed && kotlin.math.abs(dragAmount) > 6f) {
+                                val next = (selectedIndex + if (dragAmount < 0) 1 else -1)
+                                    .coerceIn(0, navRoutes.lastIndex)
+                                if (next != selectedIndex) {
+                                    swipeConsumed = true
+                                    onSelect(navRoutes[next])
+                                }
+                            }
+                        },
+                    )
+                },
+            shape = RoundedCornerShape(28.dp),
+            color = DfSurfaceLowest,
+            border = BorderStroke(1.dp, DfOutlineVariant),
+            shadowElevation = 10.dp,
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val slotWidth = maxWidth / navRoutes.size
                 Box(
                     modifier = Modifier
                         .offset(x = slotWidth * slidePosition + 6.dp)
+                        .align(Alignment.CenterStart)
                         .padding(top = 8.dp)
                         .size(width = slotWidth - 12.dp, height = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(DfSecondaryContainer.copy(alpha = 0.65f)),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(DfSecondaryContainer.copy(alpha = 0.75f)),
                 )
                 Row(
                     modifier = Modifier
@@ -754,44 +759,44 @@ fun DairyBottomNav(
                         .height(64.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                BottomNavItem(
-                    label = L("Home", "முகப்பு"),
-                    selected = currentRoute == "dashboard",
-                    selectedIcon = Icons.Filled.Home,
-                    unselectedIcon = Icons.Outlined.Home,
-                    onClick = { onSelect("dashboard") },
-                    modifier = Modifier.weight(1f),
-                )
-                BottomNavItem(
-                    label = L("Members", "உறுப்பினர்"),
-                    selected = currentRoute == "consumers" || currentRoute == "profile",
-                    selectedIcon = Icons.Filled.Group,
-                    unselectedIcon = Icons.Outlined.Group,
-                    onClick = { onSelect("consumers") },
-                    modifier = Modifier.weight(1f),
-                )
-                // Center Documents menu
-                CenterDocumentsNavItem(
-                    selected = currentRoute == "documents",
-                    onClick = { onSelect("documents") },
-                    modifier = Modifier.weight(1f),
-                )
-                BottomNavItem(
-                    label = L("Reports", "அறிக்கை"),
-                    selected = currentRoute == "reports",
-                    selectedIcon = Icons.Filled.BarChart,
-                    unselectedIcon = Icons.Outlined.BarChart,
-                    onClick = { onSelect("reports") },
-                    modifier = Modifier.weight(1f),
-                )
-                BottomNavItem(
-                    label = L("Settings", "அமைப்புகள்"),
-                    selected = settingsActive,
-                    selectedIcon = Icons.Filled.Settings,
-                    unselectedIcon = Icons.Outlined.Settings,
-                    onClick = { onSelect("settings") },
-                    modifier = Modifier.weight(1f),
-                )
+                    BottomNavItem(
+                        label = L("Home", "முகப்பு"),
+                        selected = currentRoute == "dashboard",
+                        selectedIcon = Icons.Filled.Home,
+                        unselectedIcon = Icons.Outlined.Home,
+                        onClick = { onSelect("dashboard") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    BottomNavItem(
+                        label = L("Members", "உறுப்பினர்"),
+                        selected = currentRoute == "consumers" || currentRoute == "profile",
+                        selectedIcon = Icons.Filled.Group,
+                        unselectedIcon = Icons.Outlined.Group,
+                        onClick = { onSelect("consumers") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    // Center Documents menu
+                    CenterDocumentsNavItem(
+                        selected = currentRoute == "documents",
+                        onClick = { onSelect("documents") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    BottomNavItem(
+                        label = L("Reports", "அறிக்கை"),
+                        selected = currentRoute == "reports",
+                        selectedIcon = Icons.Filled.BarChart,
+                        unselectedIcon = Icons.Outlined.BarChart,
+                        onClick = { onSelect("reports") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    BottomNavItem(
+                        label = L("Settings", "அமைப்புகள்"),
+                        selected = settingsActive,
+                        selectedIcon = Icons.Filled.Settings,
+                        unselectedIcon = Icons.Outlined.Settings,
+                        onClick = { onSelect("settings") },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
