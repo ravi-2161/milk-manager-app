@@ -297,6 +297,7 @@ fun DocumentsScreen(
             ?.let { " · A/C Owner: $it" } ?: ""
 
         when (template) {
+            DocTemplate.IncentiveSheet -> return
             DocTemplate.MonthlyStatement -> {
                 title = "Monthly Milk Statement"
                 subtitle = "${member.name} (${member.memberCode})$ownerPart · $monthLabel"

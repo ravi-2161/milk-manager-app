@@ -365,7 +365,9 @@ object DocumentGenerator {
                 out.add(remaining)
                 break
             }
-            var cut = remaining.indexOfLast { it == ' ' && paint.measureText(remaining.substring(0, it)) <= maxWidth }
+            var cut = remaining.indexOfLast { idx ->
+                remaining[idx] == ' ' && paint.measureText(remaining.substring(0, idx)) <= maxWidth
+            }
             if (cut <= 0) {
                 cut = paint.breakText(remaining, true, maxWidth, null).coerceAtLeast(1)
                 out.add(remaining.substring(0, cut))
