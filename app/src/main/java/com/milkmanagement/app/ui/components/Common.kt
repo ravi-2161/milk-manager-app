@@ -2,7 +2,7 @@ package com.milkmanagement.app.ui.components
 
 import android.app.DatePickerDialog
 import android.content.Context
-import androidx.compose.animation.animateFloatAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
