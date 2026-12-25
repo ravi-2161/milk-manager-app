@@ -12,6 +12,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,7 +77,15 @@ abstract class CenterRegistryDatabase : RoomDatabase() {
                     context.applicationContext,
                     CenterRegistryDatabase::class.java,
                     "center_accounts.db",
-                ).build().also { instance = it }
+                ).addCallback(object : RoomDatabase.Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("DROP INDEX IF EXISTS index_center_accounts_centerName")
+                        db.execSQL(
+                            "CREATE UNIQUE INDEX index_center_accounts_centerName " +
+                                "ON center_accounts(centerName COLLATE NOCASE)"
+                        )
+                    }
+                }).build().also { instance = it }
             }
     }
 }
