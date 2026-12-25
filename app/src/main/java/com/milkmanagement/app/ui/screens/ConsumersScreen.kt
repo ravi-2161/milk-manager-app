@@ -238,8 +238,10 @@ fun ConsumerFormDialog(
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var phone by remember { mutableStateOf(initial?.phone ?: "") }
     var address by remember { mutableStateOf(initial?.address ?: "") }
-    var bank by remember { mutableStateOf(initial?.bankName ?: "") }
-    var branch by remember { mutableStateOf(initial?.branchName ?: "") }
+    var bank by remember {
+        mutableStateOf(initial?.bankName ?: "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.,")
+    }
+    var branch by remember { mutableStateOf(initial?.branchName ?: "KACHIRAPALAYAM") }
     var accountHolder by remember { mutableStateOf(initial?.accountHolder ?: "") }
     var account by remember { mutableStateOf(initial?.accountNo ?: "") }
     var ifsc by remember { mutableStateOf(initial?.ifsc ?: "") }

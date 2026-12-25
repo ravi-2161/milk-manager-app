@@ -35,7 +35,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE consumers ADD COLUMN branchName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE consumers ADD COLUMN branchName TEXT NOT NULL DEFAULT 'KACHIRAPALAYAM'")
             }
         }
 

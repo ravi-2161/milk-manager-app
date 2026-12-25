@@ -14,8 +14,8 @@ android {
         applicationId = "com.milkmanagement.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "3.0.4"
+        versionCode = 10
+        versionName = "3.0.5"
     }
 
     signingConfigs {

@@ -124,8 +124,10 @@ class FirebaseSync(private val db: AppDatabase) {
                     name = doc.getString("name") ?: continue,
                     phone = doc.getString("phone") ?: "",
                     address = doc.getString("address") ?: "",
-                    bankName = doc.getString("bankName") ?: "",
-                    branchName = doc.getString("branchName") ?: "",
+                    bankName = doc.getString("bankName")?.takeIf { it.isNotBlank() }
+                        ?: "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.,",
+                    branchName = doc.getString("branchName")?.takeIf { it.isNotBlank() }
+                        ?: "KACHIRAPALAYAM",
                     accountHolder = doc.getString("accountHolder") ?: "",
                     accountNo = doc.getString("accountNo") ?: "",
                     ifsc = doc.getString("ifsc") ?: "",

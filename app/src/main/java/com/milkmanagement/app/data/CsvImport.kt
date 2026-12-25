@@ -94,8 +94,10 @@ object CsvImport {
                 name = name,
                 phone = if (phoneCol != null) value(phoneCol) else fields.getOrElse(2) { "" },
                 address = if (addressCol != null) value(addressCol) else fields.getOrElse(3) { "" },
-                bankName = if (bankCol != null) value(bankCol) else fields.getOrElse(4) { "" },
-                branchName = if (branchCol != null) value(branchCol) else "",
+                bankName = (if (bankCol != null) value(bankCol) else fields.getOrElse(4) { "" })
+                    .ifBlank { "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.," },
+                branchName = (if (branchCol != null) value(branchCol) else "")
+                    .ifBlank { "KACHIRAPALAYAM" },
                 accountHolder = if (accountHolderCol != null) value(accountHolderCol) else "",
                 accountNo = if (accountCol != null) value(accountCol) else fields.getOrElse(5) { "" },
                 ifsc = if (ifscCol != null) value(ifscCol) else fields.getOrElse(6) { "" },

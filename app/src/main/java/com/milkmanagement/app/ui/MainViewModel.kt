@@ -29,10 +29,14 @@ class MainViewModel(
     private val _language = MutableStateFlow(prefs.getString(KEY_LANGUAGE, null))
     val language: StateFlow<String?> = _language.asStateFlow()
 
-    private val _ownerName = MutableStateFlow(prefs.getString(KEY_OWNER_NAME, "") ?: "")
+    private val _ownerName = MutableStateFlow(
+        prefs.getString(KEY_OWNER_NAME, "N.MUTHUSAMY&8300128067") ?: "N.MUTHUSAMY&8300128067"
+    )
     val ownerName: StateFlow<String> = _ownerName.asStateFlow()
 
-    private val _centerName = MutableStateFlow(prefs.getString(KEY_CENTER_NAME, "") ?: "")
+    private val _centerName = MutableStateFlow(
+        prefs.getString(KEY_CENTER_NAME, "VRPD 119 KALPADAI") ?: "VRPD 119 KALPADAI"
+    )
     val centerName: StateFlow<String> = _centerName.asStateFlow()
 
     val consumers: StateFlow<List<Consumer>> = repository.consumers.stateIn(

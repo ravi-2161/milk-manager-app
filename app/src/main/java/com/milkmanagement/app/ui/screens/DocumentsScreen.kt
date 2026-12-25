@@ -124,8 +124,6 @@ fun DocumentsScreen(
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
-    val centerName by viewModel.centerName.collectAsStateWithLifecycle()
-    val ownerName by viewModel.ownerName.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var selectedMemberId by remember(initialMemberId) { mutableLongStateOf(initialMemberId) }
@@ -207,8 +205,8 @@ fun DocumentsScreen(
         )
         val headerLines = listOf(
             "Member Bank Account Details",
-            "Name of the MPCS:${centerName.ifBlank { "-" }}",
-            "Secretary Name & Mobile No. ${ownerName.ifBlank { "-" }}",
+            "Name of the MPCS:VRPD 119 KALPADAI",
+            "Secretary Name & Mobile No. N.MUTHUSAMY&8300128067",
             periodLine,
         )
         val byConsumer = entries
@@ -229,8 +227,8 @@ fun DocumentsScreen(
                 member.memberCode.removePrefix("M")
                     .takeIf { it.toIntOrNull() != null } ?: member.memberCode,
                 member.accountHolder.ifBlank { member.name },
-                member.bankName,
-                member.branchName,
+                "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.,",
+                "KACHIRAPALAYAM",
                 member.ifsc,
                 member.accountNo,
                 String.format(Locale.US, "%.1f", qty),
@@ -242,7 +240,7 @@ fun DocumentsScreen(
             String.format(Locale.US, "%.1f", totalQty),
             formatIncentive(totalIncentive),
         )
-        val fileStem = "${centerName.ifBlank { "VRPD 119 Kalpadai" }} Incentive Amount $monthLabel"
+        val fileStem = "VRPD 119 KALPADAI Incentive Amount $monthLabel"
         val pdfMime = "application/pdf"
         val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         val xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -334,8 +332,8 @@ fun DocumentsScreen(
                 rows = listOf(
                     listOf("Member ID", member.memberCode),
                     listOf("Member Name", member.name),
-                    listOf("Bank Name", member.bankName.ifBlank { "-" }),
-                    listOf("Branch Name", member.branchName.ifBlank { "-" }),
+                    listOf("Bank Name", member.bankName.ifBlank { "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.," }),
+                    listOf("Branch Name", member.branchName.ifBlank { "KACHIRAPALAYAM" }),
                     listOf("Account Owner", member.accountHolder.ifBlank { "-" }),
                     listOf("Account Number", member.accountNo.ifBlank { "-" }),
                     listOf("IFSC Code", member.ifsc.ifBlank { "-" }),
