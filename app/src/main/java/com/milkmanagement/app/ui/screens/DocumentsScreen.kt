@@ -5,34 +5,26 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,7 +57,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -76,9 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +84,7 @@ import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.docs.DocumentLayout
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.DairyCard
+import com.milkmanagement.app.ui.components.DairyDatePickerField
 import com.milkmanagement.app.ui.components.DairyEmptyState
 import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
@@ -168,13 +160,6 @@ fun DocumentsScreen(
         "புதிய வடிவம் database-ல் சேமிக்கப்பட்டது. ஆவணம் உருவாக்க Generate அழுத்தவும்.",
     )
     var tabIndex by remember { mutableIntStateOf(0) }
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    LaunchedEffect(pagerState.currentPage) {
-        tabIndex = pagerState.currentPage
-    }
-    LaunchedEffect(tabIndex) {
-        if (pagerState.currentPage != tabIndex) pagerState.animateScrollToPage(tabIndex)
-    }
     var generatedBannerText by remember { mutableStateOf<String?>(null) }
     var lastGeneratedDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
     var viewingDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
@@ -192,6 +177,34 @@ fun DocumentsScreen(
     }
     var selectedIncentiveMonth by remember { mutableLongStateOf(currentMonthKey) }
     var monthDropdownOpen by remember { mutableStateOf(false) }
+
+    fun firstDayOf(monthKey: Long): Long = monthKey * 100L + 1L
+    fun lastDayOf(monthKey: Long): Long {
+        val y = (monthKey / 100).toInt()
+        val m = (monthKey % 100).toInt()
+        val c = Calendar.getInstance().apply { clear(); set(y, m - 1, 1) }
+        return monthKey * 100L + c.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+    fun dotDate(dateKey: Long): String = String.format(
+        Locale.US, "%02d.%02d.%d", dateKey % 100, (dateKey / 100) % 100, dateKey / 10000,
+    )
+
+    var fromDateKey by remember { mutableLongStateOf(firstDayOf(currentMonthKey)) }
+    var toDateKey by remember { mutableLongStateOf(lastDayOf(currentMonthKey)) }
+    var dateRangeCustom by remember { mutableStateOf(false) }
+    val effectiveFrom = minOf(fromDateKey, toDateKey)
+    val effectiveTo = maxOf(fromDateKey, toDateKey)
+    val rangeLabel = if (dateRangeCustom || DateUtils.monthOf(effectiveFrom) != DateUtils.monthOf(effectiveTo)) {
+        "${DfDate.fullDate(effectiveFrom)} - ${DfDate.fullDate(effectiveTo)}"
+    } else {
+        DfDate.monthYearFull(DateUtils.monthOf(effectiveFrom))
+    }
+    val rangeFileTag = if (dateRangeCustom || DateUtils.monthOf(effectiveFrom) != DateUtils.monthOf(effectiveTo)) {
+        "${dotDate(effectiveFrom)} to ${dotDate(effectiveTo)}"
+    } else {
+        DfDate.monthYearFull(DateUtils.monthOf(effectiveFrom))
+    }
+
     var incentiveRateInput by remember { mutableStateOf("") }
 
     // Photo-based new format creation state (no automatic calculation)
@@ -261,18 +274,9 @@ fun DocumentsScreen(
             return
         }
         noMemberWarning = false
-        val monthKey = selectedIncentiveMonth
         val rate = incentiveRateInput.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
-        val year = (monthKey / 100).toInt()
-        val month = (monthKey % 100).toInt()
-        val calendar = Calendar.getInstance().apply { clear(); set(year, month - 1, 1) }
-        val lastDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val monthLabel = DfDate.monthYearFull(monthKey)
-        val periodLine = String.format(
-            Locale.US,
-            "Incentive for the period from %02d.%02d.%d to %02d.%02d.%d",
-            1, month, year, lastDay, month, year,
-        )
+        val monthLabel = rangeFileTag
+        val periodLine = "Incentive for the period from ${dotDate(effectiveFrom)} to ${dotDate(effectiveTo)}"
         val headerLines = listOf(
             "Member Bank Account Details",
             "Name of the MPCS:$CENTER_NAME",
@@ -280,7 +284,7 @@ fun DocumentsScreen(
             periodLine,
         )
         val byConsumer = entries
-            .filter { DateUtils.monthOf(it.dateKey) == monthKey }
+            .filter { it.dateKey in effectiveFrom..effectiveTo }
             .groupBy { it.consumerId }
         val sortedMembers = consumers.sortedBy {
             it.memberCode.removePrefix("M").toIntOrNull() ?: Int.MAX_VALUE
@@ -329,7 +333,7 @@ fun DocumentsScreen(
         saveGeneratedDoc(
             file = file,
             fileName = fileName,
-            title = "Format 1 - ${DfDate.monthShort(monthKey)} Incentive Sheet",
+            title = "Format 1 - $monthLabel Incentive Sheet",
             formatKey = "format_1_incentive",
             formatLabel = formatLabel,
             fileFormat = fileFormat,
@@ -351,9 +355,9 @@ fun DocumentsScreen(
             return
         }
         noMemberWarning = false
-        val monthLabel = DfDate.monthYearFull(currentMonthKey)
+        val monthLabel = rangeLabel
         val memberMonthEntries = entries
-            .filter { it.consumerId == member.id && DateUtils.monthOf(it.dateKey) == currentMonthKey }
+            .filter { it.consumerId == member.id && it.dateKey in effectiveFrom..effectiveTo }
             .sortedByDescending { it.dateKey }
 
         val formatLabel: String
@@ -367,7 +371,7 @@ fun DocumentsScreen(
             BuiltInFormat.MonthlyStatement -> {
                 formatLabel = "Monthly Milk Statement"
                 title = formatLabel
-                detail = "$monthLabel - ${member.memberCode} ${member.name}"
+                detail = "$rangeFileTag - ${member.memberCode} ${member.name}"
                 headers = listOf("Date", "Morning L", "Evening L", "Total L", "Amount")
                 val grouped = memberMonthEntries.groupBy { it.dateKey }.toSortedMap(compareByDescending { it })
                 rows = grouped.map { (dk, list) ->
@@ -463,57 +467,28 @@ fun DocumentsScreen(
             subtitle = L("All formats & saved documents", "அனைத்து வடிவங்கள் & சேமித்த ஆவணங்கள்"),
         )
 
-        // Dock-style two-option bar with a sliding selection pill (swipeable too).
-        var dockDrag by remember { mutableStateOf(0f) }
-        BoxWithConstraints(
+        // Dock-style two-option bar — tap only, no swipe/slide between Documents tabs.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(48.dp)
                 .background(DfSurfaceLow, RoundedCornerShape(16.dp))
                 .border(1.dp, DfOutlineVariant, RoundedCornerShape(16.dp))
-                .padding(4.dp)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dockDrag = 0f },
-                        onHorizontalDrag = { _, amount -> dockDrag += amount },
-                        onDragEnd = {
-                            if (kotlin.math.abs(dockDrag) > 40f) {
-                                tabIndex = if (dockDrag < 0) 1 else 0
-                            }
-                            dockDrag = 0f
-                        },
-                        onDragCancel = { dockDrag = 0f },
-                    )
-                },
+                .padding(4.dp),
         ) {
-            val dockSlide by animateFloatAsState(
-                targetValue = if (tabIndex == 0) 0f else 1f,
-                animationSpec = tween(durationMillis = 240),
-                label = "dockSlide",
+            DockOption(
+                label = L("All Formats", "அனைத்து வடிவங்கள்"),
+                selected = tabIndex == 0,
+                onClick = { tabIndex = 0 },
+                modifier = Modifier.weight(1f),
             )
-            Box(
-                modifier = Modifier
-                    .offset(x = (maxWidth / 2) * dockSlide)
-                    .fillMaxHeight()
-                    .fillMaxWidth(0.5f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(DfPrimary),
+            DockOption(
+                label = L("New Format", "புதிய வடிவம்"),
+                selected = tabIndex == 1,
+                onClick = { tabIndex = 1 },
+                modifier = Modifier.weight(1f),
             )
-            Row(modifier = Modifier.fillMaxSize()) {
-                DockOption(
-                    label = L("All Formats", "அனைத்து வடிவங்கள்"),
-                    selected = tabIndex == 0,
-                    onClick = { tabIndex = 0 },
-                    modifier = Modifier.weight(1f),
-                )
-                DockOption(
-                    label = L("New Format", "புதிய வடிவம்"),
-                    selected = tabIndex == 1,
-                    onClick = { tabIndex = 1 },
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
 
         if (generatedBannerText != null) {
@@ -561,10 +536,8 @@ fun DocumentsScreen(
             }
         }
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f),
-        ) { page ->
+        Column(modifier = Modifier.weight(1f)) {
+        val page = tabIndex
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -909,41 +882,88 @@ fun DocumentsScreen(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (template == BuiltInFormat.IncentiveSheet) {
-                        Text(text = L("Select Month", "மாதத்தைத் தேர்ந்தெடு"), style = DfText.LabelSm)
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(DfSurfaceLow)
-                                    .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
-                                    .clickable { monthDropdownOpen = true }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(DfDate.monthYearFull(selectedIncentiveMonth), style = DfText.BodyMd)
-                                Icon(
-                                    imageVector = Icons.Outlined.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = DfOnSurfaceVariant,
+                    Text(
+                        text = L("Select Month (full month)", "மாதத்தைத் தேர்ந்தெடு (முழு மாதம்)"),
+                        style = DfText.LabelSm,
+                    )
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(DfSurfaceLow)
+                                .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
+                                .clickable { monthDropdownOpen = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(DfDate.monthYearFull(selectedIncentiveMonth), style = DfText.BodyMd)
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = DfOnSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = monthDropdownOpen,
+                            onDismissRequest = { monthDropdownOpen = false },
+                            modifier = Modifier.background(DfSurfaceLowest),
+                        ) {
+                            availableMonths.forEach { key ->
+                                DropdownMenuItem(
+                                    text = { Text(DfDate.monthYearFull(key), style = DfText.BodyMd) },
+                                    onClick = {
+                                        selectedIncentiveMonth = key
+                                        fromDateKey = firstDayOf(key)
+                                        toDateKey = lastDayOf(key)
+                                        dateRangeCustom = false
+                                        monthDropdownOpen = false
+                                    },
                                 )
                             }
-                            DropdownMenu(
-                                expanded = monthDropdownOpen,
-                                onDismissRequest = { monthDropdownOpen = false },
-                                modifier = Modifier.background(DfSurfaceLowest),
-                            ) {
-                                availableMonths.forEach { key ->
-                                    DropdownMenuItem(
-                                        text = { Text(DfDate.monthYearFull(key), style = DfText.BodyMd) },
-                                        onClick = { selectedIncentiveMonth = key; monthDropdownOpen = false },
-                                    )
-                                }
-                            }
                         }
+                    }
+                    Text(
+                        text = L("Date Range (From / To, across months)", "தேதி வரம்பு (இருந்து / வரை, மாதங்கள் கடந்தும்)"),
+                        style = DfText.LabelSm,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(L("From", "இருந்து"), style = DfText.LabelSm)
+                            DairyDatePickerField(
+                                dateKey = effectiveFrom,
+                                onDateChange = { picked ->
+                                    fromDateKey = picked
+                                    if (toDateKey < picked) toDateKey = picked
+                                    dateRangeCustom = true
+                                },
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(L("To", "வரை"), style = DfText.LabelSm)
+                            DairyDatePickerField(
+                                dateKey = effectiveTo,
+                                onDateChange = { picked ->
+                                    toDateKey = picked
+                                    if (fromDateKey > picked) fromDateKey = picked
+                                    dateRangeCustom = true
+                                },
+                            )
+                        }
+                    }
+                    Text(
+                        text = L(
+                            "Selected period: $rangeLabel",
+                            "தேர்ந்தெடுத்த காலம்: $rangeLabel",
+                        ),
+                        style = DfText.LabelSm.copy(color = DfPrimary),
+                    )
+                    if (template == BuiltInFormat.IncentiveSheet) {
                         OutlinedTextField(
                             value = incentiveRateInput,
                             onValueChange = { incentiveRateInput = it },
@@ -1219,6 +1239,8 @@ private fun DockOption(
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) DfPrimary else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

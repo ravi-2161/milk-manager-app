@@ -234,6 +234,7 @@ fun ConsumerFormDialog(
     initial: Consumer?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, String, String, String, String, Double) -> Unit,
+    asPage: Boolean = false,
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var phone by remember { mutableStateOf(initial?.phone ?: "") }
@@ -257,22 +258,33 @@ fun ConsumerFormDialog(
         unfocusedContainerColor = DfSurfaceLowest,
     )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = DfSurfaceLowest,
-        shape = RoundedCornerShape(16.dp),
-        title = {
-            Text(
-                if (initial == null) L("Add New Member", "புதிய உறுப்பினரைச் சேர்")
-                else L("Edit Member", "உறுப்பினரைத் திருத்து"),
-                style = DfText.HeadlineMd,
+    fun submit() {
+        val parsedRate = rate.toDoubleOrNull()
+        if (name.isBlank()) {
+            error = nameError
+        } else if (parsedRate == null || parsedRate <= 0) {
+            error = rateError
+        } else {
+            onSave(
+                name.trim(),
+                phone.trim(),
+                address.trim(),
+                bank.trim(),
+                branch.trim(),
+                accountHolder.trim(),
+                account.trim(),
+                ifsc.trim().uppercase(),
+                parsedRate,
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+        }
+    }
+
+    @Composable
+    fun FormBody() {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -356,46 +368,65 @@ fun ConsumerFormDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                error?.let {
-                    Text(it, style = DfText.LabelSm.copy(color = DfError))
-                }
+            error?.let {
+                Text(it, style = DfText.LabelSm.copy(color = DfError))
             }
-        },
-        confirmButton = {
+        }
+    }
+
+    if (asPage) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DfSurface)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FormBody()
             Button(
-                onClick = {
-                    val parsedRate = rate.toDoubleOrNull()
-                    if (name.isBlank()) {
-                        error = nameError
-                    } else if (parsedRate == null || parsedRate <= 0) {
-                        error = rateError
-                    } else {
-                        onSave(
-                            name.trim(),
-                            phone.trim(),
-                            address.trim(),
-                            bank.trim(),
-                            branch.trim(),
-                            accountHolder.trim(),
-                            account.trim(),
-                            ifsc.trim().uppercase(),
-                            parsedRate,
-                        )
-                    }
-                },
+                onClick = { submit() },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DfPrimary,
                     contentColor = DfOnPrimary,
                 ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
             ) {
-                Text(L("Save", "சேமி"), style = DfText.LabelLg.copy(color = DfOnPrimary))
+                Text(L("Save Member", "உறுப்பினரைச் சேமி"), style = DfText.LabelLg.copy(color = DfOnPrimary))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
-            }
-        },
-    )
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = DfSurfaceLowest,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(
+                    if (initial == null) L("Add New Member", "புதிய உறுப்பினரைச் சேர்")
+                    else L("Edit Member", "உறுப்பினரைத் திருத்து"),
+                    style = DfText.HeadlineMd,
+                )
+            },
+            text = { FormBody() },
+            confirmButton = {
+                Button(
+                    onClick = { submit() },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DfPrimary,
+                        contentColor = DfOnPrimary,
+                    ),
+                ) {
+                    Text(L("Save", "சேமி"), style = DfText.LabelLg.copy(color = DfOnPrimary))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
+                }
+            },
+        )
+    }
 }

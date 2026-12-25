@@ -1,12 +1,15 @@
 package com.milkmanagement.app.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Restore
@@ -67,7 +72,6 @@ import com.milkmanagement.app.ui.components.PrimaryDairyButton
 import com.milkmanagement.app.ui.components.SectionTitle
 import com.milkmanagement.app.ui.theme.DfError
 import com.milkmanagement.app.ui.theme.DfOnPrimary
-import com.milkmanagement.app.ui.theme.DfOnSurface
 import com.milkmanagement.app.ui.theme.DfOnSurfaceVariant
 import com.milkmanagement.app.ui.theme.DfOutlineVariant
 import com.milkmanagement.app.ui.theme.DfPrimary
@@ -93,10 +97,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var subPage by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = subPage != null) { subPage = null }
+
     var ownerInput by remember(savedOwner) { mutableStateOf(savedOwner) }
     var centerInput by remember(savedCenter) { mutableStateOf(savedCenter) }
     var centerSavedMsg by remember { mutableStateOf<String?>(null) }
-    var memberFormOpen by remember { mutableStateOf(false) }
 
     val versionName = remember {
         try {
@@ -118,9 +124,9 @@ fun SettingsScreen(
         "Uploaded %d members, %d entries, %d payments.",
         "%d உறுப்பினர், %d பதிவு, %d பணம் பதிவேற்றப்பட்டது.",
     )
-    val downloadDoneTemplate = L(
-        "Downloaded %d members, %d entries, %d payments.",
-        "%d உறுப்பினர், %d பதிவு, %d பணம் பதிவிறக்கப்பட்டது.",
+    val retrieveDoneTemplate = L(
+        "Retrieved %d members, %d entries, %d payments from the cloud.",
+        "கிளவுடிலிருந்து %d உறுப்பினர், %d பதிவு, %d பணம் மீட்டெடுக்கப்பட்டது.",
     )
 
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
@@ -163,344 +169,454 @@ fun SettingsScreen(
         unfocusedContainerColor = DfSurfaceLowest,
     )
 
+    @Composable
+    fun SettingsSubPage(
+        title: String,
+        subtitle: String? = null,
+        content: @Composable ColumnScope.() -> Unit,
+    ) {
+        Column(modifier = Modifier.fillMaxSize().background(DfSurface)) {
+            DairyHeader(
+                title = title,
+                subtitle = subtitle,
+                onBack = { subPage = null },
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
+            )
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DfSurface),
     ) {
-        DairyHeader(
-            title = L("Settings", "அமைப்புகள்"),
-            subtitle = L("Dairy center & preferences", "மையம் & விருப்பங்கள்"),
-            onBack = onBack,
-        )
+        if (subPage == null) {
+            DairyHeader(
+                title = L("Settings", "அமைப்புகள்"),
+                subtitle = L("Open any option below", "கீழே உள்ள விருப்பத்தைத் திறக்கவும்"),
+                onBack = onBack,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SectionTitle(L("Members", "உறுப்பினர்கள்"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.GroupAdd,
+                        title = L("Add New Member", "புதிய உறுப்பினரைச் சேர்"),
+                        subtitle = L("Create a member profile", "உறுப்பினர் விவரத்தை உருவாக்கு"),
+                        onClick = { subPage = "add_member" },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = DfOutlineVariant,
+                    )
+                    SettingsNavRow(
+                        icon = Icons.Outlined.UploadFile,
+                        title = L("Import Members (CSV)", "உறுப்பினர்களை இறக்கு (CSV)"),
+                        subtitle = L("Add members from Excel CSV", "Excel CSV கோப்பிலிருந்து சேர்"),
+                        onClick = { subPage = "import_members" },
+                    )
+                }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Members: add & import live only in Settings
-            SectionTitle(L("Members", "உறுப்பினர்கள்"))
-            DairyCard(contentPadding = 6.dp) {
-                SettingsNavRow(
-                    icon = Icons.Outlined.GroupAdd,
-                    title = L("Add New Member", "புதிய உறுப்பினரைச் சேர்"),
-                    subtitle = L("Create a member profile", "உறுப்பினர் விவரத்தை உருவாக்கு"),
-                    onClick = { memberFormOpen = true },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    color = DfOutlineVariant,
-                )
-                SettingsNavRow(
-                    icon = Icons.Outlined.UploadFile,
+                SectionTitle(L("Dairy Center", "பால் சேகரிப்பு மையம்"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Storefront,
+                        title = L("Dairy Center Details", "மைய விவரங்கள்"),
+                        subtitle = L("Owner & collection center name", "உரிமையாளர் & மையப் பெயர்"),
+                        onClick = { subPage = "dairy_center" },
+                    )
+                }
+
+                SectionTitle(L("Language", "மொழி"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Language,
+                        title = L("Language", "மொழி"),
+                        subtitle = if (tamil) "தமிழ் / English" else "English / தமிழ்",
+                        onClick = { subPage = "language" },
+                    )
+                }
+
+                SectionTitle(L("Records & Payments", "பதிவுகள் & பணம்"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.ListAlt,
+                        title = L("Milk Records", "பால் பதிவுகள்"),
+                        subtitle = L("View & delete saved entries", "சேமித்த பதிவுகளைப் பார் & நீக்கு"),
+                        onClick = { subPage = "records" },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = DfOutlineVariant,
+                    )
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Payments,
+                        title = L("Payments", "பணம் செலுத்துதல்"),
+                        subtitle = L("Member balances & payouts", "உறுப்பினர் நிலுவை & பணம்"),
+                        onClick = { subPage = "payments" },
+                    )
+                }
+
+                SectionTitle(L("Local Data & Backup", "உள்ளூர் தரவு & பேக்கப்"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Save,
+                        title = L("Local Data & Backup", "உள்ளூர் தரவு & பேக்கப்"),
+                        subtitle = L("Backup file & restore", "பேக்கப் கோப்பு & மீட்டெடு"),
+                        onClick = { subPage = "local_backup" },
+                    )
+                }
+
+                SectionTitle(L("Cloud backup (Firebase)", "கிளவுட் பேக்கப் (Firebase)"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.CloudUpload,
+                        title = L("Cloud Backup", "கிளவுட் பேக்கப்"),
+                        subtitle = signedInEmail ?: L("Sign in, upload & retrieve cloud data", "உள்நுழைந்து கிளவுட் தரவைப் பெறு"),
+                        onClick = { subPage = "cloud_backup" },
+                    )
+                }
+
+                SectionTitle(L("About", "பற்றி"))
+                DairyCard(contentPadding = 6.dp) {
+                    SettingsNavRow(
+                        icon = Icons.Outlined.Info,
+                        title = L("About", "பற்றி"),
+                        subtitle = L("App name & version", "செயலி பெயர் & பதிப்பு"),
+                        onClick = { subPage = "about" },
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+        } else {
+            when (subPage) {
+                "add_member" -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        DairyHeader(
+                            title = L("Add New Member", "புதிய உறுப்பினரைச் சேர்"),
+                            subtitle = L("Existing member numbers are kept", "ஏற்கனவே உள்ள உறுப்பினர் எண்கள் பாதுகாக்கப்படும்"),
+                            onBack = { subPage = null },
+                        )
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            ConsumerFormDialog(
+                                initial = null,
+                                asPage = true,
+                                onDismiss = { subPage = null },
+                                onSave = { name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
+                                    viewModel.addConsumer(
+                                        name, phone, address, bank, branch,
+                                        accountHolder, account, ifsc, rate,
+                                    )
+                                    subPage = null
+                                },
+                            )
+                        }
+                    }
+                }
+                "import_members" -> SettingsSubPage(
                     title = L("Import Members (CSV)", "உறுப்பினர்களை இறக்கு (CSV)"),
-                    subtitle = L("Add members from Excel CSV", "Excel CSV கோப்பிலிருந்து சேர்"),
-                    onClick = { csvLauncher.launch("*/*") },
-                )
-            }
-
-            // Dairy Profile / Center Name
-            SectionTitle(L("Dairy Center", "பால் சேகரிப்பு மையம்"))
-            DairyCard(contentPadding = 16.dp) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    subtitle = L("Member numbers from the file are preserved", "கோப்பில் உள்ள உறுப்பினர் எண்கள் அப்படியே பாதுகாக்கப்படும்"),
                 ) {
-                    IconSquare(icon = Icons.Outlined.Storefront, size = 36.dp, iconSize = 20.dp)
-                    Text(
-                        text = L("Displayed on Dashboard header", "முகப்பு தலையில் காட்டப்படும்"),
-                        style = DfText.LabelSm,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = ownerInput,
-                    onValueChange = { ownerInput = it },
-                    label = { Text(L("Owner Name", "உரிமையாளர் பெயர்")) },
-                    placeholder = { Text(L("Enter owner name", "உரிமையாளர் பெயர் உள்ளிடவும்")) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = centerInput,
-                    onValueChange = { centerInput = it },
-                    label = { Text(L("Collection Center Name", "சேகரிப்பு மையம் பெயர்")) },
-                    placeholder = { Text(L("My Collection Center", "என் பால் சேகரிப்பு மையம்")) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-                PrimaryDairyButton(
-                    text = L("Save Center Details", "விவரங்களைச் சேமி"),
-                    leadingIcon = Icons.Outlined.Save,
-                    minHeight = 48.dp,
-                    onClick = {
-                        viewModel.setOwnerName(ownerInput)
-                        viewModel.setCenterName(centerInput)
-                        centerSavedMsg = savedNotice
-                    },
-                )
-                centerSavedMsg?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text(it, style = DfText.LabelSm.copy(color = DfPrimary))
-                }
-            }
-
-            // Language
-            SectionTitle(L("Language", "மொழி"))
-            DairyCard(contentPadding = 4.dp) {
-                LanguageSettingRow(
-                    label = "English",
-                    selected = !tamil,
-                    onClick = { viewModel.setLanguage("en") },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    color = DfOutlineVariant,
-                )
-                LanguageSettingRow(
-                    label = "தமிழ்",
-                    selected = tamil,
-                    onClick = { viewModel.setLanguage("ta") },
-                )
-            }
-
-            // Management Shortcuts (keeps Payments, Milk Records, CSV import easily reachable)
-            SectionTitle(L("Records & Payments", "பதிவுகள் & பணம்"))
-            DairyCard(contentPadding = 6.dp) {
-                SettingsNavRow(
-                    icon = Icons.Outlined.ListAlt,
-                    title = L("Milk Records", "பால் பதிவுகள்"),
-                    subtitle = L("View & delete saved entries", "சேமித்த பதிவுகளைப் பார் & நீக்கு"),
-                    onClick = { onOpen("records") },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    color = DfOutlineVariant,
-                )
-                SettingsNavRow(
-                    icon = Icons.Outlined.Payments,
-                    title = L("Payments", "பணம் செலுத்துதல்"),
-                    subtitle = L("Member balances & payouts", "உறுப்பினர் நிலுவை & பணம்"),
-                    onClick = { onOpen("payments") },
-                )
-            }
-
-            // Local Data & Backup
-            SectionTitle(L("Local Data & Backup", "உள்ளூர் தரவு & பேக்கப்"))
-            DairyCard(contentPadding = 16.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedDairyButton(
-                        text = L("Backup now (share file)", "இப்போது பேக்கப் (கோப்பைப் பகிர்)"),
-                        leadingIcon = Icons.Outlined.Save,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            try {
-                                val dbFile = context.getDatabasePath("milk_manager.db")
-                                val dir = File(context.filesDir, "backups").apply { mkdirs() }
-                                val target = File(dir, "milk-backup-${System.currentTimeMillis()}.db")
-                                dbFile.copyTo(target, overwrite = true)
-                                DocumentGenerator.shareFile(
-                                    context, target, "application/octet-stream"
-                                )
-                                status = backupCreatedMsg
-                            } catch (e: Exception) {
-                                status = e.message
-                            }
-                        },
-                    )
-                    OutlinedDairyButton(
-                        text = L("Restore from file", "கோப்பிலிருந்து மீட்டெடு"),
-                        leadingIcon = Icons.Outlined.Restore,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { restoreLauncher.launch("*/*") },
-                    )
-                    Text(
-                        text = L(
-                            "Backup saves every member, milk entry, payment and bill photo link. Restore replaces current data and closes the app.",
-                            "பேக்கப் அனைத்து உறுப்பினர், பால் பதிவு, பணம் மற்றும் பில் பட இணைப்புகளைச் சேமிக்கும். மீட்டெடுத்தால் தற்போதைய தரவு மாற்றப்பட்டு செயலி மூடப்படும்.",
-                        ),
-                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                    )
-                    status?.let {
-                        Text(it, style = DfText.LabelSm.copy(color = DfPrimary))
-                    }
-                }
-            }
-
-            // Cloud Backup (Firebase)
-            SectionTitle(L("Cloud backup (Firebase)", "கிளவுட் பேக்கப் (Firebase)"))
-            DairyCard(contentPadding = 16.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        IconSquare(icon = Icons.Outlined.CloudUpload, size = 36.dp, iconSize = 20.dp)
-                        Text(
-                            text = if (signedInEmail != null) {
-                                signedInEmail!!
-                            } else {
-                                L("Sign in to back up to cloud", "கிளவுட் பேக்கப்பிற்கு உள்நுழையவும்")
-                            },
-                            style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                        )
-                    }
-
-                    if (signedInEmail == null) {
-                        OutlinedTextField(
-                            value = cloudEmail,
-                            onValueChange = { cloudEmail = it },
-                            label = { Text(L("Email", "மின்னஞ்சல்")) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = cloudPassword,
-                            onValueChange = { cloudPassword = it },
-                            label = { Text(L("Password", "கடவுச்சொல்")) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PrimaryDairyButton(
-                                text = L("Sign in", "உள்நுழை"),
-                                minHeight = 48.dp,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    scope.launch {
-                                        try {
-                                            sync.signIn(cloudEmail.trim(), cloudPassword)
-                                            signedInEmail = sync.email
-                                            cloudStatus = signedInMsg
-                                        } catch (e: Exception) {
-                                            cloudStatus = e.message
-                                        }
-                                    }
-                                },
-                            )
-                            OutlinedDairyButton(
-                                text = L("Create account", "கணக்கு உருவாக்கு"),
-                                minHeight = 48.dp,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    scope.launch {
-                                        try {
-                                            sync.signUp(cloudEmail.trim(), cloudPassword)
-                                            signedInEmail = sync.email
-                                            cloudStatus = accountCreatedMsg
-                                        } catch (e: Exception) {
-                                            cloudStatus = e.message
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PrimaryDairyButton(
-                                text = L("Upload", "பதிவேற்று"),
-                                minHeight = 48.dp,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    scope.launch {
-                                        try {
-                                            val (c, e, pay) = sync.uploadAll()
-                                            cloudStatus = String.format(
-                                                Locale.US, uploadDoneTemplate, c, e, pay
-                                            )
-                                        } catch (err: Exception) {
-                                            cloudStatus = err.message
-                                        }
-                                    }
-                                },
-                            )
-                            OutlinedDairyButton(
-                                text = L("Download", "பதிவிறக்கு"),
-                                minHeight = 48.dp,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    scope.launch {
-                                        try {
-                                            val (c, e, pay) = sync.downloadAll()
-                                            cloudStatus = String.format(
-                                                Locale.US, downloadDoneTemplate, c, e, pay
-                                            )
-                                        } catch (err: Exception) {
-                                            cloudStatus = err.message
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                        TextButton(onClick = {
-                            sync.signOut()
-                            signedInEmail = null
-                            cloudStatus = null
-                        }) {
+                    DairyCard(contentPadding = 16.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                L("Sign out", "வெளியேறு"),
-                                style = DfText.LabelLg.copy(color = DfError),
+                                text = L(
+                                    "Choose an Excel CSV file with member number, name, phone, bank and account details. Existing member numbers are kept as-is.",
+                                    "உறுப்பினர் எண், பெயர், தொலைபேசி, வங்கி மற்றும் கணக்கு விவரங்களுடன் Excel CSV கோப்பைத் தேர்ந்தெடுக்கவும். ஏற்கனவே உள்ள உறுப்பினர் எண்கள் அப்படியே இருக்கும்.",
+                                ),
+                                style = DfText.BodyMd.copy(color = DfOnSurfaceVariant),
+                            )
+                            OutlinedDairyButton(
+                                text = L("Choose CSV File", "CSV கோப்பைத் தேர்ந்தெடு"),
+                                leadingIcon = Icons.Outlined.UploadFile,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { csvLauncher.launch("*/*") },
                             )
                         }
                     }
+                }
+                "dairy_center" -> SettingsSubPage(
+                    title = L("Dairy Center Details", "மைய விவரங்கள்"),
+                    subtitle = L("Displayed on Dashboard header", "முகப்பு தலையில் காட்டப்படும்"),
+                ) {
+                    DairyCard(contentPadding = 16.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                IconSquare(icon = Icons.Outlined.Storefront, size = 36.dp, iconSize = 20.dp)
+                                Text(
+                                    text = L("Displayed on Dashboard header", "முகப்பு தலையில் காட்டப்படும்"),
+                                    style = DfText.LabelSm,
+                                )
+                            }
+                            OutlinedTextField(
+                                value = ownerInput,
+                                onValueChange = { ownerInput = it },
+                                label = { Text(L("Owner Name", "உரிமையாளர் பெயர்")) },
+                                placeholder = { Text(L("Enter owner name", "உரிமையாளர் பெயர் உள்ளிடவும்")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = centerInput,
+                                onValueChange = { centerInput = it },
+                                label = { Text(L("Collection Center Name", "சேகரிப்பு மையம் பெயர்")) },
+                                placeholder = { Text(L("My Collection Center", "என் பால் சேகரிப்பு மையம்")) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            PrimaryDairyButton(
+                                text = L("Save Center Details", "விவரங்களைச் சேமி"),
+                                leadingIcon = Icons.Outlined.Save,
+                                minHeight = 48.dp,
+                                onClick = {
+                                    viewModel.setOwnerName(ownerInput)
+                                    viewModel.setCenterName(centerInput)
+                                    centerSavedMsg = savedNotice
+                                },
+                            )
+                            centerSavedMsg?.let {
+                                Text(it, style = DfText.LabelSm.copy(color = DfPrimary))
+                            }
+                        }
+                    }
+                }
+                "language" -> SettingsSubPage(
+                    title = L("Language", "மொழி"),
+                ) {
+                    DairyCard(contentPadding = 4.dp) {
+                        LanguageSettingRow(
+                            label = "English",
+                            selected = !tamil,
+                            onClick = { viewModel.setLanguage("en") },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            color = DfOutlineVariant,
+                        )
+                        LanguageSettingRow(
+                            label = "தமிழ்",
+                            selected = tamil,
+                            onClick = { viewModel.setLanguage("ta") },
+                        )
+                    }
+                }
+                "records" -> RecordsScreen(viewModel, onBack = { subPage = null })
+                "payments" -> PaymentsScreen(viewModel, onBack = { subPage = null })
+                "local_backup" -> SettingsSubPage(
+                    title = L("Local Data & Backup", "உள்ளூர் தரவு & பேக்கப்"),
+                ) {
+                    DairyCard(contentPadding = 16.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedDairyButton(
+                                text = L("Backup now (share file)", "இப்போது பேக்கப் (கோப்பைப் பகிர்)"),
+                                leadingIcon = Icons.Outlined.Save,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    try {
+                                        val dbFile = context.getDatabasePath("milk_manager.db")
+                                        val dir = File(context.filesDir, "backups").apply { mkdirs() }
+                                        val target = File(dir, "milk-backup-${System.currentTimeMillis()}.db")
+                                        dbFile.copyTo(target, overwrite = true)
+                                        DocumentGenerator.shareFile(
+                                            context, target, "application/octet-stream"
+                                        )
+                                        status = backupCreatedMsg
+                                    } catch (e: Exception) {
+                                        status = e.message
+                                    }
+                                },
+                            )
+                            OutlinedDairyButton(
+                                text = L("Restore from file", "கோப்பிலிருந்து மீட்டெடு"),
+                                leadingIcon = Icons.Outlined.Restore,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { restoreLauncher.launch("*/*") },
+                            )
+                            Text(
+                                text = L(
+                                    "Backup saves every member, milk entry, payment and bill photo link. Restore replaces current data and closes the app.",
+                                    "பேக்கப் அனைத்து உறுப்பினர், பால் பதிவு, பணம் மற்றும் பில் பட இணைப்புகளைச் சேமிக்கும். மீட்டெடுத்தால் தற்போதைய தரவு மாற்றப்பட்டு செயலி மூடப்படும்.",
+                                ),
+                                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                            )
+                            status?.let {
+                                Text(it, style = DfText.LabelSm.copy(color = DfPrimary))
+                            }
+                        }
+                    }
+                }
+                "cloud_backup" -> SettingsSubPage(
+                    title = L("Cloud Backup", "கிளவுட் பேக்கப்"),
+                    subtitle = L("Firebase backup & retrieval", "Firebase பேக்கப் & மீட்டெடுப்பு"),
+                ) {
+                    DairyCard(contentPadding = 16.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                IconSquare(icon = Icons.Outlined.CloudUpload, size = 36.dp, iconSize = 20.dp)
+                                Text(
+                                    text = if (signedInEmail != null) {
+                                        signedInEmail!!
+                                    } else {
+                                        L("Sign in to back up to cloud", "கிளவுட் பேக்கப்பிற்கு உள்நுழையவும்")
+                                    },
+                                    style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                                )
+                            }
 
-                    Text(
-                        text = L(
-                            "Create an account once, Upload after adding records, Download on a new phone. Internet is required.",
-                            "ஒருமுறை கணக்கை உருவாக்கி, பதிவுகளுக்குப் பிறகு பதிவேற்று, புதிய மொபைலில் பதிவிறக்கு. இணையம் தேவை.",
-                        ),
-                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                    )
-                    cloudStatus?.let {
-                        Text(it, style = DfText.LabelSm.copy(color = DfPrimary))
+                            if (signedInEmail == null) {
+                                OutlinedTextField(
+                                    value = cloudEmail,
+                                    onValueChange = { cloudEmail = it },
+                                    label = { Text(L("Email", "மின்னஞ்சல்")) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = fieldColors,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                OutlinedTextField(
+                                    value = cloudPassword,
+                                    onValueChange = { cloudPassword = it },
+                                    label = { Text(L("Password", "கடவுச்சொல்")) },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = fieldColors,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    PrimaryDairyButton(
+                                        text = L("Sign in", "உள்நுழை"),
+                                        minHeight = 48.dp,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    sync.signIn(cloudEmail.trim(), cloudPassword)
+                                                    signedInEmail = sync.email
+                                                    cloudStatus = signedInMsg
+                                                } catch (e: Exception) {
+                                                    cloudStatus = e.message
+                                                }
+                                            }
+                                        },
+                                    )
+                                    OutlinedDairyButton(
+                                        text = L("Create account", "கணக்கு உருவாக்கு"),
+                                        minHeight = 48.dp,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    sync.signUp(cloudEmail.trim(), cloudPassword)
+                                                    signedInEmail = sync.email
+                                                    cloudStatus = accountCreatedMsg
+                                                } catch (e: Exception) {
+                                                    cloudStatus = e.message
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            } else {
+                                PrimaryDairyButton(
+                                    text = L("Upload", "பதிவேற்று"),
+                                    minHeight = 48.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                val (c, e, pay) = sync.uploadAll()
+                                                cloudStatus = String.format(
+                                                    Locale.US, uploadDoneTemplate, c, e, pay
+                                                )
+                                            } catch (err: Exception) {
+                                                cloudStatus = err.message
+                                            }
+                                        }
+                                    },
+                                )
+                                OutlinedDairyButton(
+                                    text = L("Retrieve the data from the cloud", "கிளவுடிலிருந்து தரவை மீட்டெடு"),
+                                    leadingIcon = Icons.Outlined.Restore,
+                                    minHeight = 48.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                val (c, e, pay) = sync.downloadAll()
+                                                cloudStatus = String.format(
+                                                    Locale.US, retrieveDoneTemplate, c, e, pay
+                                                )
+                                            } catch (err: Exception) {
+                                                cloudStatus = err.message
+                                            }
+                                        }
+                                    },
+                                )
+                                TextButton(onClick = {
+                                    sync.signOut()
+                                    signedInEmail = null
+                                    cloudStatus = null
+                                }) {
+                                    Text(
+                                        L("Sign out", "வெளியேறு"),
+                                        style = DfText.LabelLg.copy(color = DfError),
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = L(
+                                    "Create an account once, Upload after adding records, Retrieve the data from the cloud on a new phone. Internet is required.",
+                                    "ஒருமுறை கணக்கை உருவாக்கி, பதிவுகளுக்குப் பிறகு பதிவேற்று, புதிய மொபைலில் கிளவுடிலிருந்து தரவை மீட்டெடு. இணையம் தேவை.",
+                                ),
+                                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                            )
+                            cloudStatus?.let {
+                                Text(it, style = DfText.LabelSm.copy(color = DfPrimary))
+                            }
+                        }
+                    }
+                }
+                "about" -> SettingsSubPage(
+                    title = L("About", "பற்றி"),
+                ) {
+                    DairyCard(contentPadding = 16.dp) {
+                        InfoRow(L("App", "செயலி"), "DairyFlow")
+                        HorizontalDivider(color = DfOutlineVariant)
+                        InfoRow(L("Version", "பதிப்பு"), versionName)
                     }
                 }
             }
-
-            // About
-            SectionTitle(L("About", "பற்றி"))
-            DairyCard(contentPadding = 16.dp) {
-                InfoRow(L("App", "செயலி"), "DairyFlow")
-                HorizontalDivider(color = DfOutlineVariant)
-                InfoRow(L("Version", "பதிப்பு"), versionName)
-                HorizontalDivider(color = DfOutlineVariant)
-                InfoRow(L("Package", "தொகுப்பு"), "com.milkmanagement.app", monoValue = true)
-            }
-
-            Spacer(Modifier.height(12.dp))
         }
-    }
-
-    if (memberFormOpen) {
-        ConsumerFormDialog(
-            initial = null,
-            onDismiss = { memberFormOpen = false },
-            onSave = { name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
-                viewModel.addConsumer(name, phone, address, bank, branch, accountHolder, account, ifsc, rate)
-                memberFormOpen = false
-            },
-        )
     }
 
     pendingRestore?.let { uri ->
