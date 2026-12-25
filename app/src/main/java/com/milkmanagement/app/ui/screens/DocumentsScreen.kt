@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.CustomFormat
 import com.milkmanagement.app.data.DateUtils
+import com.milkmanagement.app.data.DocumentMeta
 import com.milkmanagement.app.data.GeneratedDocument
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.docs.DocumentLayout
 import com.milkmanagement.app.ui.MainViewModel
@@ -155,6 +160,7 @@ fun DocumentsScreen(
     val customFormats by viewModel.customFormats.collectAsStateWithLifecycle()
     val savedDocs by viewModel.generatedDocuments.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val savedFormatBanner = L(
         "New format saved to database. Tap Generate to create a document.",
@@ -162,8 +168,18 @@ fun DocumentsScreen(
     )
     var tabIndex by remember { mutableIntStateOf(0) }
     var generatedBannerText by remember { mutableStateOf<String?>(null) }
-    var lastGeneratedDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
-    var viewingDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
+    var lastGeneratedDoc by remember { mutableStateOf<DocumentMeta?>(null) }
+    var viewingDoc by remember { mutableStateOf<DocumentMeta?>(null) }
+
+    /** Loads one document's bytes on a background thread only when an action needs the file. */
+    fun useDocument(meta: DocumentMeta, action: (File, GeneratedDocument) -> Unit) {
+        scope.launch {
+            val full = withContext(Dispatchers.IO) { viewModel.loadGeneratedDocument(meta.id) }
+                ?: return@launch
+            val file = withContext(Dispatchers.IO) { DocumentLayout.materialize(context, full) }
+            withContext(Dispatchers.Main) { action(file, full) }
+        }
+    }
     var activeBuiltIn by remember { mutableStateOf<BuiltInFormat?>(null) }
     var activeCustom by remember { mutableStateOf<CustomFormat?>(null) }
     var confirmDeleteCustom by remember { mutableStateOf<CustomFormat?>(null) }
@@ -217,25 +233,29 @@ fun DocumentsScreen(
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
-        val dir = File(context.filesDir, "custom_format_photos").apply { mkdirs() }
-        for (uri in uris) {
-            runCatching {
-                val bitmap = BitmapFactory.decodeStream(context.contentResolver.openInputStream(uri))
-                    ?: return@runCatching
-                val maxSide = 1800
-                val scaled = if (maxOf(bitmap.width, bitmap.height) > maxSide) {
-                    val ratio = maxSide.toFloat() / maxOf(bitmap.width, bitmap.height)
-                    Bitmap.createScaledBitmap(
-                        bitmap,
-                        (bitmap.width * ratio).toInt().coerceAtLeast(1),
-                        (bitmap.height * ratio).toInt().coerceAtLeast(1),
-                        true,
-                    )
-                } else bitmap
-                val out = File(dir, "${UUID.randomUUID()}.jpg")
-                FileOutputStream(out).use { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
-                newFormatPhotos.add(out.absolutePath)
+        scope.launch(Dispatchers.IO) {
+            val dir = File(context.filesDir, "custom_format_photos").apply { mkdirs() }
+            val saved = ArrayList<String>()
+            for (uri in uris) {
+                runCatching {
+                    val bitmap = BitmapFactory.decodeStream(context.contentResolver.openInputStream(uri))
+                        ?: return@runCatching
+                    val maxSide = 1800
+                    val scaled = if (maxOf(bitmap.width, bitmap.height) > maxSide) {
+                        val ratio = maxSide.toFloat() / maxOf(bitmap.width, bitmap.height)
+                        Bitmap.createScaledBitmap(
+                            bitmap,
+                            (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                            (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                            true,
+                        )
+                    } else bitmap
+                    val out = File(dir, "${UUID.randomUUID()}.jpg")
+                    FileOutputStream(out).use { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+                    saved.add(out.absolutePath)
+                }
             }
+            withContext(Dispatchers.Main) { newFormatPhotos.addAll(saved) }
         }
     }
 
@@ -250,22 +270,29 @@ fun DocumentsScreen(
         banner: String,
         printNow: Boolean = false,
     ) {
-        val record = GeneratedDocument(
-            title = title,
-            fileName = fileName,
-            formatKey = formatKey,
-            formatLabel = formatLabel,
-            fileFormat = fileFormat,
-            mimeType = mime,
-            fileBytes = file.readBytes(),
-        )
-        viewModel.saveGeneratedDocument(record)
-        lastGeneratedDoc = record
-        generatedBannerText = banner
-        activeBuiltIn = null
-        activeCustom = null
-        if (printNow && fileFormat == "PDF") {
-            DocumentGenerator.printPdf(context, file, title)
+        scope.launch {
+            val record = withContext(Dispatchers.IO) {
+                val saved = GeneratedDocument(
+                    title = title,
+                    fileName = file.name.ifBlank { fileName },
+                    formatKey = formatKey,
+                    formatLabel = formatLabel,
+                    fileFormat = fileFormat,
+                    mimeType = mime,
+                    fileBytes = file.readBytes(),
+                )
+                viewModel.saveGeneratedDocument(saved)
+                saved
+            }
+            withContext(Dispatchers.Main) {
+                lastGeneratedDoc = record.meta()
+                generatedBannerText = banner
+                activeBuiltIn = null
+                activeCustom = null
+                if (printNow && fileFormat == "PDF") {
+                    DocumentGenerator.printPdf(context, file, title)
+                }
+            }
         }
     }
 
@@ -526,8 +553,9 @@ fun DocumentsScreen(
                                     text = L("Save to Google Drive", "Google Drive-ல் சேமி"),
                                     style = DfText.LabelLg.copy(color = DfPrimary),
                                     modifier = Modifier.clickable {
-                                        val file = DocumentLayout.materialize(context, doc)
-                                        DocumentLayout.saveToDrive(context, file, doc.fileName, doc.mimeType)
+                                        useDocument(doc) { file, full ->
+                                            DocumentLayout.saveToDrive(context, file, full.fileName, full.mimeType)
+                                        }
                                     },
                                 )
                             }
@@ -621,7 +649,14 @@ fun DocumentsScreen(
                                 text = L("Save All to Drive", "அனைத்தும் Drive-ல் சேமி"),
                                 style = DfText.LabelLg.copy(color = DfPrimary),
                                 modifier = Modifier.clickable {
-                                    DocumentLayout.saveAllToDrive(context, savedDocs)
+                                    scope.launch {
+                                        val fullDocs = withContext(Dispatchers.IO) {
+                                            savedDocs.mapNotNull { viewModel.loadGeneratedDocument(it.id) }
+                                        }
+                                        withContext(Dispatchers.Main) {
+                                            DocumentLayout.saveAllToDrive(context, fullDocs)
+                                        }
+                                    }
                                 },
                             )
                         }
@@ -1172,19 +1207,22 @@ fun DocumentsScreen(
                         L("Save to Google Drive", "Google Drive-ல் சேமி"),
                     ) {
                         viewingDoc = null
-                        val file = DocumentLayout.materialize(context, doc)
-                        DocumentLayout.saveToDrive(context, file, doc.fileName, doc.mimeType)
+                        useDocument(doc) { file, full ->
+                            DocumentLayout.saveToDrive(context, file, full.fileName, full.mimeType)
+                        }
                     }
                     DocActionOption(Icons.Outlined.Share, L("Open / Share", "திற / பகிர்")) {
                         viewingDoc = null
-                        val file = DocumentLayout.materialize(context, doc)
-                        DocumentGenerator.shareFile(context, file, doc.mimeType)
+                        useDocument(doc) { file, full ->
+                            DocumentGenerator.shareFile(context, file, full.mimeType)
+                        }
                     }
                     if (doc.fileFormat == "PDF") {
                         DocActionOption(Icons.Outlined.Print, L("Print PDF", "PDF அச்சிடு")) {
                             viewingDoc = null
-                            val file = DocumentLayout.materialize(context, doc)
-                            DocumentGenerator.printPdf(context, file, doc.title)
+                            useDocument(doc) { file, full ->
+                                DocumentGenerator.printPdf(context, file, full.title)
+                            }
                         }
                     }
                     Surface(

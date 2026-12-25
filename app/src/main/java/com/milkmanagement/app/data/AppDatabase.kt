@@ -87,6 +87,13 @@ abstract class AppDatabase : RoomDatabase() {
                     .build().also { instance = it }
             }
 
+        /** Flushes WAL frames into the main database file before copying it for a backup. */
+        fun checkpoint() {
+            synchronized(this) {
+                instance?.openHelper?.writableDatabase?.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+            }
+        }
+
         /** Closes the open database (used before restoring a backup file). */
         fun closeDatabase() {
             synchronized(this) {

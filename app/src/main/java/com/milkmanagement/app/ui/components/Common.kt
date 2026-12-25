@@ -690,6 +690,8 @@ fun VSpace(height: Int) {
     Spacer(Modifier.height(height.dp))
 }
 
+private val DOCK_NAV_ROUTES = listOf("dashboard", "consumers", "documents", "reports", "settings")
+
 /** Floating dock-style bottom navigation on every page, with a sliding selection indicator.
  *  Items: Home, Members, Documents (center), Reports, Settings — Milk Entry removed from the bar. */
 @Composable
@@ -699,7 +701,7 @@ fun DairyBottomNav(
     modifier: Modifier = Modifier,
 ) {
     val settingsActive = currentRoute in setOf("settings", "records", "payments")
-    val navRoutes = listOf("dashboard", "consumers", "documents", "reports", "settings")
+    val navRoutes = DOCK_NAV_ROUTES
     val selectedIndex = when {
         currentRoute == "dashboard" -> 0
         currentRoute == "consumers" || currentRoute == "profile" -> 1
@@ -723,7 +725,7 @@ fun DairyBottomNav(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .pointerInput(navRoutes) {
+                .pointerInput(selectedIndex) {
                     detectHorizontalDragGestures(
                         onDragStart = { swipeConsumed = false },
                         onHorizontalDrag = { _, dragAmount ->

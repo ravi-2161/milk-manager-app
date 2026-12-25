@@ -16,6 +16,9 @@ interface ConsumerDao {
     @Query("SELECT * FROM consumers ORDER BY memberCode")
     suspend fun getAll(): List<Consumer>
 
+    @Query("SELECT * FROM consumers WHERE memberCode = :code LIMIT 1")
+    suspend fun findByCode(code: String): Consumer?
+
     @Query("SELECT memberCode FROM consumers")
     suspend fun allCodes(): List<String>
 
@@ -87,6 +90,15 @@ interface CustomFormatDao {
 interface GeneratedDocumentDao {
     @Query("SELECT * FROM generated_documents ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<GeneratedDocument>>
+
+    @Query(
+        """SELECT id, title, fileName, formatKey, formatLabel, fileFormat, mimeType, createdAt
+           FROM generated_documents ORDER BY createdAt DESC"""
+    )
+    fun observeMeta(): Flow<List<DocumentMeta>>
+
+    @Query("SELECT * FROM generated_documents WHERE id = :id")
+    suspend fun getById(id: String): GeneratedDocument?
 
     @Query("SELECT * FROM generated_documents ORDER BY createdAt DESC")
     suspend fun getAll(): List<GeneratedDocument>

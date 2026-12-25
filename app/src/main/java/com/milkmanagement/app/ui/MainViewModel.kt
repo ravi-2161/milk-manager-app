@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.milkmanagement.app.data.AppDatabase
 import com.milkmanagement.app.data.Consumer
 import com.milkmanagement.app.data.CustomFormat
+import com.milkmanagement.app.data.DocumentMeta
 import com.milkmanagement.app.data.GeneratedDocument
 import com.milkmanagement.app.data.CsvImport
 import com.milkmanagement.app.data.DateUtils
@@ -53,7 +54,7 @@ class MainViewModel(
     val customFormats: StateFlow<List<CustomFormat>> = repository.customFormats.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
-    val generatedDocuments: StateFlow<List<GeneratedDocument>> = repository.generatedDocuments.stateIn(
+    val generatedDocuments: StateFlow<List<DocumentMeta>> = repository.generatedDocumentMeta.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
 
@@ -191,13 +192,24 @@ class MainViewModel(
         say("Format deleted.", "வடிவம் நீக்கப்பட்டது.")
     }
 
-    fun saveGeneratedDocument(document: GeneratedDocument) = viewModelScope.launch {
-        repository.saveGeneratedDocument(document)
+    suspend fun saveGeneratedDocument(document: GeneratedDocument) {
+        try {
+            repository.saveGeneratedDocument(document)
+        } catch (e: Exception) {
+            say("Could not save document.", "ஆவணத்தைச் சேமிக்க முடியவில்லை.")
+        }
     }
 
-    fun deleteGeneratedDocument(document: GeneratedDocument) = viewModelScope.launch {
-        repository.deleteGeneratedDocument(document)
-        say("Document deleted.", "ஆவணம் நீக்கப்பட்டது.")
+    suspend fun loadGeneratedDocument(id: String): GeneratedDocument? =
+        repository.getGeneratedDocument(id)
+
+    fun deleteGeneratedDocument(document: DocumentMeta) = viewModelScope.launch {
+        try {
+            repository.deleteGeneratedDocumentById(document.id)
+            say("Document deleted.", "ஆவணம் நீக்கப்பட்டது.")
+        } catch (e: Exception) {
+            say("Could not delete document.", "ஆவணத்தை நீக்க முடியவில்லை.")
+        }
     }
 
     companion object {

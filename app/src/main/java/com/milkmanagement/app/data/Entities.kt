@@ -101,3 +101,26 @@ data class GeneratedDocument(
     val createdAt: Long = System.currentTimeMillis(),
     val fileBytes: ByteArray = ByteArray(0),
 )
+
+/** Lightweight projection for the document list — avoids loading every BLOB into memory. */
+data class DocumentMeta(
+    val id: String,
+    val title: String,
+    val fileName: String,
+    val formatKey: String,
+    val formatLabel: String,
+    val fileFormat: String,
+    val mimeType: String,
+    val createdAt: Long,
+)
+
+fun GeneratedDocument.meta(): DocumentMeta = DocumentMeta(
+    id = id,
+    title = title,
+    fileName = fileName,
+    formatKey = formatKey,
+    formatLabel = formatLabel,
+    fileFormat = fileFormat,
+    mimeType = mimeType,
+    createdAt = createdAt,
+)

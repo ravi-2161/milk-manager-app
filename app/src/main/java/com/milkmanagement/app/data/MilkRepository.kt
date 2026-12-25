@@ -15,6 +15,7 @@ class MilkRepository(private val db: AppDatabase) {
     val payments: Flow<List<Payment>> = paymentDao.observeAll()
     val customFormats: Flow<List<CustomFormat>> = customFormatDao.observeAll()
     val generatedDocuments: Flow<List<GeneratedDocument>> = generatedDocumentDao.observeAll()
+    val generatedDocumentMeta: Flow<List<DocumentMeta>> = generatedDocumentDao.observeMeta()
 
     suspend fun saveCustomFormat(format: CustomFormat) = customFormatDao.upsert(format)
 
@@ -23,8 +24,14 @@ class MilkRepository(private val db: AppDatabase) {
     suspend fun saveGeneratedDocument(document: GeneratedDocument) =
         generatedDocumentDao.upsert(document)
 
+    suspend fun getGeneratedDocument(id: String): GeneratedDocument? =
+        generatedDocumentDao.getById(id)
+
     suspend fun deleteGeneratedDocument(document: GeneratedDocument) =
         generatedDocumentDao.delete(document)
+
+    suspend fun deleteGeneratedDocumentById(id: String) =
+        generatedDocumentDao.getById(id)?.let { generatedDocumentDao.delete(it) }
 
     suspend fun addConsumer(
         name: String,

@@ -71,6 +71,21 @@ import com.milkmanagement.app.ui.theme.DfText
 import com.milkmanagement.app.ui.theme.DfWarning
 import java.util.Locale
 
+private data class DashboardStats(
+    val todayEntries: List<com.milkmanagement.app.data.MilkEntry>,
+    val yesterdayEntries: List<com.milkmanagement.app.data.MilkEntry>,
+    val todayMorningEntries: List<com.milkmanagement.app.data.MilkEntry>,
+    val todayEveningEntries: List<com.milkmanagement.app.data.MilkEntry>,
+    val todayTotal: Double,
+    val yesterdayTotal: Double,
+    val todayMorning: Double,
+    val todayEvening: Double,
+    val activeTodayCount: Int,
+    val morningMemberCount: Int,
+    val eveningMemberCount: Int,
+    val delta: Double,
+)
+
 @Composable
 fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
@@ -81,20 +96,40 @@ fun DashboardScreen(viewModel: MainViewModel, onOpen: (String) -> Unit) {
     val todayKey = DateUtils.todayKey()
     val yesterdayKey = DfDate.shiftDays(todayKey, -1)
 
-    val todayEntries = entries.filter { it.dateKey == todayKey }
-    val yesterdayEntries = entries.filter { it.dateKey == yesterdayKey }
-
-    val todayMorningEntries = todayEntries.filter { it.session == "M" }
-    val todayEveningEntries = todayEntries.filter { it.session == "E" }
-
-    val todayTotal = todayEntries.sumOf { it.litres }
-    val yesterdayTotal = yesterdayEntries.sumOf { it.litres }
-    val todayMorning = todayMorningEntries.sumOf { it.litres }
-    val todayEvening = todayEveningEntries.sumOf { it.litres }
-    val activeTodayCount = todayEntries.map { it.consumerId }.distinct().size
-    val morningMemberCount = todayMorningEntries.map { it.consumerId }.distinct().size
-    val eveningMemberCount = todayEveningEntries.map { it.consumerId }.distinct().size
-    val delta = todayTotal - yesterdayTotal
+    val stats = remember(entries, todayKey, yesterdayKey) {
+        val today = entries.filter { it.dateKey == todayKey }
+        val yesterday = entries.filter { it.dateKey == yesterdayKey }
+        val morning = today.filter { it.session == "M" }
+        val evening = today.filter { it.session == "E" }
+        val total = today.sumOf { it.litres }
+        val yTotal = yesterday.sumOf { it.litres }
+        DashboardStats(
+            todayEntries = today,
+            yesterdayEntries = yesterday,
+            todayMorningEntries = morning,
+            todayEveningEntries = evening,
+            todayTotal = total,
+            yesterdayTotal = yTotal,
+            todayMorning = morning.sumOf { it.litres },
+            todayEvening = evening.sumOf { it.litres },
+            activeTodayCount = today.map { it.consumerId }.distinct().size,
+            morningMemberCount = morning.map { it.consumerId }.distinct().size,
+            eveningMemberCount = evening.map { it.consumerId }.distinct().size,
+            delta = total - yTotal,
+        )
+    }
+    val todayEntries = stats.todayEntries
+    val yesterdayEntries = stats.yesterdayEntries
+    val todayMorningEntries = stats.todayMorningEntries
+    val todayEveningEntries = stats.todayEveningEntries
+    val todayTotal = stats.todayTotal
+    val yesterdayTotal = stats.yesterdayTotal
+    val todayMorning = stats.todayMorning
+    val todayEvening = stats.todayEvening
+    val activeTodayCount = stats.activeTodayCount
+    val morningMemberCount = stats.morningMemberCount
+    val eveningMemberCount = stats.eveningMemberCount
+    val delta = stats.delta
 
     val displayOwner = ownerName.ifBlank { L("Owner", "உரிமையாளர்") }
     val displayCenter = centerName.ifBlank {

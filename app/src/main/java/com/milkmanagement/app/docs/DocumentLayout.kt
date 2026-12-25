@@ -1,6 +1,5 @@
 package com.milkmanagement.app.docs
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -10,7 +9,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.media.MediaScannerConnection
-import android.provider.MediaStore
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.FileProvider
 import com.milkmanagement.app.data.GeneratedDocument
 import java.io.ByteArrayOutputStream
@@ -135,8 +135,13 @@ object DocumentLayout {
     private fun outputFile(context: Context, stem: String, ext: String): File {
         val dir = File(context.filesDir, "documents").apply { mkdirs() }
         val safe = cleanFilePart(stem).ifBlank { "document" }
-        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(java.util.Date())
-        return File(dir, "$safe-$stamp.$ext")
+        var candidate = File(dir, "$safe.$ext")
+        var suffix = 2
+        while (candidate.exists()) {
+            candidate = File(dir, "$safe ($suffix).$ext")
+            suffix++
+        }
+        return candidate
     }
 
     // ------------------------------------------------------------------- PDF
@@ -557,10 +562,6 @@ object DocumentLayout {
     /** Opens the share sheet with Google Drive as the target and the exact identifiable filename. */
     fun saveToDrive(context: Context, file: File, fileName: String, mimeType: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-        }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -570,31 +571,36 @@ object DocumentLayout {
             clipData = android.content.ClipData.newRawUri(fileName, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        // Some Drive versions read DISPLAY_NAME from the content URI; set it on the FileProvider URI too.
-        runCatching { context.contentResolver.update(uri, values, null, null) }
         context.startActivity(Intent.createChooser(intent, "Save to Google Drive"))
     }
 
     /** Opens the share sheet with all saved documents so they can be uploaded to one Drive folder. */
     fun saveAllToDrive(context: Context, docs: List<GeneratedDocument>) {
         if (docs.isEmpty()) return
-        val uris = ArrayList<android.net.Uri>()
-        for (doc in docs) {
-            val file = materialize(context, doc)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, doc.fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, doc.mimeType)
+        val appContext = context.applicationContext
+        Thread {
+            runCatching {
+                val uris = ArrayList<android.net.Uri>()
+                val names = ArrayList<String>()
+                for (doc in docs) {
+                    val file = materialize(appContext, doc)
+                    uris.add(FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file))
+                    names.add(doc.fileName)
+                }
+                val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putStringArrayListExtra(Intent.EXTRA_TEXT, names)
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                Handler(Looper.getMainLooper()).post {
+                    runCatching {
+                        appContext.startActivity(Intent.createChooser(intent, "Save all documents to Google Drive")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }
             }
-            runCatching { context.contentResolver.update(uri, values, null, null) }
-            uris.add(uri)
-        }
-        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-            type = "*/*"
-            putStringArrayListExtra(Intent.EXTRA_TEXT, ArrayList(docs.map { it.fileName }))
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, "Save all documents to Google Drive"))
+        }.start()
     }
 }

@@ -46,6 +46,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -116,17 +117,18 @@ fun SettingsScreen(
     var cloudEmail by remember { mutableStateOf("") }
     var cloudPassword by remember { mutableStateOf("") }
     var signedInEmail by remember { mutableStateOf(sync.email) }
+    LaunchedEffect(Unit) { signedInEmail = sync.email }
     var cloudStatus by remember { mutableStateOf<String?>(null) }
 
     val signedInMsg = L("Signed in.", "உள்நுழைந்தது.")
     val accountCreatedMsg = L("Account created.", "கணக்கு உருவாக்கப்பட்டது.")
     val uploadDoneTemplate = L(
-        "Uploaded %d members, %d entries, %d payments.",
-        "%d உறுப்பினர், %d பதிவு, %d பணம் பதிவேற்றப்பட்டது.",
+        "Uploaded %d members, %d entries, %d payments, %d formats, %d documents.",
+        "%d உறுப்பினர், %d பதிவு, %d பணம், %d வடிவம், %d ஆவணம் பதிவேற்றப்பட்டது.",
     )
     val retrieveDoneTemplate = L(
-        "Retrieved %d members, %d entries, %d payments from the cloud.",
-        "கிளவுடிலிருந்து %d உறுப்பினர், %d பதிவு, %d பணம் மீட்டெடுக்கப்பட்டது.",
+        "Retrieved %d members, %d entries, %d payments, %d formats, %d documents from the cloud.",
+        "கிளவுடிலிருந்து %d உறுப்பினர், %d பதிவு, %d பணம், %d வடிவம், %d ஆவணம் மீட்டெடுக்கப்பட்டது.",
     )
 
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
@@ -433,17 +435,23 @@ fun SettingsScreen(
                                 leadingIcon = Icons.Outlined.Save,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
-                                    try {
-                                        val dbFile = context.getDatabasePath("milk_manager.db")
-                                        val dir = File(context.filesDir, "backups").apply { mkdirs() }
-                                        val target = File(dir, "milk-backup-${System.currentTimeMillis()}.db")
-                                        dbFile.copyTo(target, overwrite = true)
-                                        DocumentGenerator.shareFile(
-                                            context, target, "application/octet-stream"
-                                        )
-                                        status = backupCreatedMsg
-                                    } catch (e: Exception) {
-                                        status = e.message
+                                    scope.launch {
+                                        try {
+                                            val target = withContext(Dispatchers.IO) {
+                                                AppDatabase.checkpoint()
+                                                val dbFile = context.getDatabasePath("milk_manager.db")
+                                                val dir = File(context.filesDir, "backups").apply { mkdirs() }
+                                                val out = File(dir, "milk-backup-${System.currentTimeMillis()}.db")
+                                                dbFile.copyTo(out, overwrite = true)
+                                                out
+                                            }
+                                            DocumentGenerator.shareFile(
+                                                context, target, "application/octet-stream"
+                                            )
+                                            status = backupCreatedMsg
+                                        } catch (e: Exception) {
+                                            status = e.message
+                                        }
                                     }
                                 },
                             )
@@ -553,9 +561,11 @@ fun SettingsScreen(
                                     onClick = {
                                         scope.launch {
                                             try {
-                                                val (c, e, pay) = sync.uploadAll()
+                                                val result = sync.uploadAll()
                                                 cloudStatus = String.format(
-                                                    Locale.US, uploadDoneTemplate, c, e, pay
+                                                    Locale.US, uploadDoneTemplate,
+                                                    result.consumers, result.entries, result.payments,
+                                                    result.customFormats, result.documents,
                                                 )
                                             } catch (err: Exception) {
                                                 cloudStatus = err.message
@@ -571,9 +581,11 @@ fun SettingsScreen(
                                     onClick = {
                                         scope.launch {
                                             try {
-                                                val (c, e, pay) = sync.downloadAll()
+                                                val result = sync.downloadAll()
                                                 cloudStatus = String.format(
-                                                    Locale.US, retrieveDoneTemplate, c, e, pay
+                                                    Locale.US, retrieveDoneTemplate,
+                                                    result.consumers, result.entries, result.payments,
+                                                    result.customFormats, result.documents,
                                                 )
                                             } catch (err: Exception) {
                                                 cloudStatus = err.message
@@ -651,19 +663,27 @@ fun SettingsScreen(
                             pendingRestore = null
                             return@Button
                         }
-                        try {
-                            val dbFile = context.getDatabasePath("milk_manager.db")
-                            AppDatabase.closeDatabase()
-                            context.contentResolver.openInputStream(uri)?.use { input ->
-                                dbFile.parentFile?.mkdirs()
-                                dbFile.outputStream().use { output -> input.copyTo(output) }
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                val dbFile = context.getDatabasePath("milk_manager.db")
+                                val temp = File(dbFile.parentFile, "milk_manager.restore.tmp")
+                                context.contentResolver.openInputStream(uri)?.use { input ->
+                                    temp.outputStream().use { output -> input.copyTo(output) }
+                                } ?: error("Could not read backup file")
+                                AppDatabase.closeDatabase()
+                                if (!temp.renameTo(dbFile)) {
+                                    temp.copyTo(dbFile, overwrite = true)
+                                    temp.delete()
+                                }
+                                File(dbFile.path + "-wal").delete()
+                                File(dbFile.path + "-shm").delete()
+                                withContext(Dispatchers.Main) {
+                                    (context as? android.app.Activity)?.finishAffinity()
+                                    kotlin.system.exitProcess(0)
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) { status = e.message }
                             }
-                            File(dbFile.path + "-wal").delete()
-                            File(dbFile.path + "-shm").delete()
-                            (context as? android.app.Activity)?.finishAffinity()
-                            kotlin.system.exitProcess(0)
-                        } catch (e: Exception) {
-                            status = e.message
                         }
                         pendingRestore = null
                     },
