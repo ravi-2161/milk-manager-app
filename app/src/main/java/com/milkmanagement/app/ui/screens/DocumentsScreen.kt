@@ -83,6 +83,7 @@ import com.milkmanagement.app.data.CustomFormat
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.DocumentMeta
 import com.milkmanagement.app.data.GeneratedDocument
+import com.milkmanagement.app.data.meta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
