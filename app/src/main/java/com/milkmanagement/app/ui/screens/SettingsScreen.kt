@@ -113,7 +113,9 @@ fun SettingsScreen(
         }
     }
 
-    val sync = remember { FirebaseSync(AppDatabase.get(context)) }
+    val sync = remember(viewModel.centerId) {
+        FirebaseSync(AppDatabase.get(context, viewModel.centerId), viewModel.centerId)
+    }
     var cloudEmail by remember { mutableStateOf("") }
     var cloudPassword by remember { mutableStateOf("") }
     var signedInEmail by remember { mutableStateOf(sync.email) }
@@ -242,6 +244,18 @@ fun SettingsScreen(
                     )
                 }
 
+                if (viewModel.isOwner) {
+                    SectionTitle(L("Center Accounts (Owner)", "மைய கணக்குகள் (உரிமையாளர்)"))
+                    DairyCard(contentPadding = 6.dp) {
+                        SettingsNavRow(
+                            icon = Icons.Outlined.GroupAdd,
+                            title = L("Center Accounts", "மைய கணக்குகள்"),
+                            subtitle = L("Create and manage center logins", "மைய உள்நுழைவுகளை உருவாக்கு & நிர்வகி"),
+                            onClick = { subPage = "center_accounts" },
+                        )
+                    }
+                }
+
                 SectionTitle(L("Language", "மொழி"))
                 DairyCard(contentPadding = 6.dp) {
                     SettingsNavRow(
@@ -306,6 +320,7 @@ fun SettingsScreen(
             }
         } else {
             when (subPage) {
+                "center_accounts" -> CenterAccountsPage(onBack = { subPage = null })
                 "add_member" -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         DairyHeader(
@@ -438,8 +453,8 @@ fun SettingsScreen(
                                     scope.launch {
                                         try {
                                             val target = withContext(Dispatchers.IO) {
-                                                AppDatabase.checkpoint()
-                                                val dbFile = context.getDatabasePath("milk_manager.db")
+                                                AppDatabase.checkpoint(viewModel.centerId)
+                                                val dbFile = context.getDatabasePath(viewModel.databaseName)
                                                 val dir = File(context.filesDir, "backups").apply { mkdirs() }
                                                 val out = File(dir, "milk-backup-${System.currentTimeMillis()}.db")
                                                 dbFile.copyTo(out, overwrite = true)
@@ -665,12 +680,12 @@ fun SettingsScreen(
                         }
                         scope.launch(Dispatchers.IO) {
                             try {
-                                val dbFile = context.getDatabasePath("milk_manager.db")
+                                val dbFile = context.getDatabasePath(viewModel.databaseName)
                                 val temp = File(dbFile.parentFile, "milk_manager.restore.tmp")
                                 context.contentResolver.openInputStream(uri)?.use { input ->
                                     temp.outputStream().use { output -> input.copyTo(output) }
                                 } ?: error("Could not read backup file")
-                                AppDatabase.closeDatabase()
+                                AppDatabase.closeDatabase(viewModel.centerId)
                                 if (!temp.renameTo(dbFile)) {
                                     temp.copyTo(dbFile, overwrite = true)
                                     temp.delete()

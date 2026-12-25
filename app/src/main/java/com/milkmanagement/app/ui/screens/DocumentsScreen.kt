@@ -114,7 +114,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 
-private const val CENTER_NAME = "VRPD 119 KALPADAI"
+
 
 private val format1Headers = listOf(
     "Sl.No.",
@@ -160,6 +160,8 @@ fun DocumentsScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val customFormats by viewModel.customFormats.collectAsStateWithLifecycle()
     val savedDocs by viewModel.generatedDocuments.collectAsStateWithLifecycle()
+    val CENTER_NAME by viewModel.centerName.collectAsStateWithLifecycle()
+    val SECRETARY by viewModel.ownerName.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -309,7 +311,7 @@ fun DocumentsScreen(
         val headerLines = listOf(
             "Member Bank Account Details",
             "Name of the MPCS:$CENTER_NAME",
-            "Secretary Name & Mobile No. N.MUTHUSAMY&8300128067",
+            "Secretary Name & Mobile No. $SECRETARY",
             periodLine,
         )
         val byConsumer = entries

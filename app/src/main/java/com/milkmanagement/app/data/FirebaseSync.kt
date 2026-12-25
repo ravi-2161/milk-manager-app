@@ -27,7 +27,10 @@ data class BackupResult(
  * primary keys, so two devices never overwrite each other's records and a
  * repeated upload/restore is idempotent.
  */
-class FirebaseSync(private val db: AppDatabase) {
+class FirebaseSync(
+    private val db: AppDatabase,
+    private val centerId: Long = 1L,
+) {
 
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     private val firestore: FirebaseFirestore get() = FirebaseFirestore.getInstance()
@@ -47,7 +50,8 @@ class FirebaseSync(private val db: AppDatabase) {
 
     private fun root(): CollectionReference {
         val uid = auth.currentUser?.uid ?: error("Not signed in")
-        return firestore.collection("users").document(uid).collection("milk_manager")
+        return firestore.collection("users").document(uid)
+            .collection("centers").document("c$centerId").collection("milk_manager")
     }
 
     private fun safeKey(value: String): String =

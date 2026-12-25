@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.milkmanagement.app.data.AppDatabase
+import com.milkmanagement.app.data.CenterAccount
 import com.milkmanagement.app.data.Consumer
 import com.milkmanagement.app.data.CustomFormat
 import com.milkmanagement.app.data.DocumentMeta
@@ -27,18 +28,27 @@ import kotlinx.coroutines.launch
 class MainViewModel(
     private val repository: MilkRepository,
     private val prefs: SharedPreferences,
+    val centerAccount: CenterAccount,
 ) : ViewModel() {
+
+    val centerId: Long get() = centerAccount.id
+    val isOwner: Boolean get() = centerAccount.isOwner
+    val databaseName: String get() = AppDatabase.dbNameFor(centerId)
 
     private val _language = MutableStateFlow(prefs.getString(KEY_LANGUAGE, null))
     val language: StateFlow<String?> = _language.asStateFlow()
 
     private val _ownerName = MutableStateFlow(
-        prefs.getString(KEY_OWNER_NAME, "N.MUTHUSAMY&8300128067") ?: "N.MUTHUSAMY&8300128067"
+        centerAccount.ownerName.ifBlank {
+            prefs.getString(KEY_OWNER_NAME, "N.MUTHUSAMY&8300128067") ?: "N.MUTHUSAMY&8300128067"
+        }
     )
     val ownerName: StateFlow<String> = _ownerName.asStateFlow()
 
     private val _centerName = MutableStateFlow(
-        prefs.getString(KEY_CENTER_NAME, "VRPD 119 KALPADAI") ?: "VRPD 119 KALPADAI"
+        centerAccount.centerName.ifBlank {
+            prefs.getString(KEY_CENTER_NAME, "VRPD 119 KALPADAI") ?: "VRPD 119 KALPADAI"
+        }
     )
     val centerName: StateFlow<String> = _centerName.asStateFlow()
 
@@ -217,11 +227,12 @@ class MainViewModel(
         private const val KEY_OWNER_NAME = "owner_name"
         private const val KEY_CENTER_NAME = "center_name"
 
-        fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
+        fun factory(context: Context, center: CenterAccount): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 MainViewModel(
-                    MilkRepository(AppDatabase.get(context)),
+                    MilkRepository(AppDatabase.get(context, center.id)),
                     context.getSharedPreferences("milk_prefs", Context.MODE_PRIVATE),
+                    center,
                 )
             }
         }

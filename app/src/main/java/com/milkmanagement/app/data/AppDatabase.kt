@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 
 @Database(
     entities = [
@@ -28,6 +29,23 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile
         private var instance: AppDatabase? = null
+        private val instances = HashMap<Long, AppDatabase>()
+
+        /** Each center has its own isolated Room database file. */
+        fun dbNameFor(centerId: Long): String = "milk_c$centerId.db"
+
+        private fun legacyCopy(context: Context, centerId: Long) {
+            val target = context.getDatabasePath(dbNameFor(centerId))
+            if (target.exists()) return
+            val legacy = context.getDatabasePath("milk_manager.db")
+            if (!legacy.exists()) return
+            // Preserve an existing single-center installation as the owner's center (id 1).
+            if (centerId != 1L) return
+            for (suffix in listOf("", "-wal", "-shm")) {
+                val from = File(legacy.path + suffix)
+                if (from.exists()) from.copyTo(File(target.path + suffix), overwrite = true)
+            }
+        }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -77,28 +95,47 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun get(context: Context): AppDatabase =
-            instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "milk_manager.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .build().also { instance = it }
+        @JvmStatic
+        fun get(context: Context, centerId: Long = 1L): AppDatabase =
+            synchronized(this) {
+                instances[centerId] ?: run {
+                    legacyCopy(context.applicationContext, centerId)
+                    Room.databaseBuilder(
+                        context.applicationContext,
+                        AppDatabase::class.java,
+                        dbNameFor(centerId),
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                        .build().also {
+                            instances[centerId] = it
+                            instance = it
+                        }
+                }
             }
 
         /** Flushes WAL frames into the main database file before copying it for a backup. */
-        fun checkpoint() {
+        fun checkpoint(centerId: Long) {
             synchronized(this) {
-                instance?.openHelper?.writableDatabase?.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
+                instances[centerId]?.openHelper?.writableDatabase
+                    ?.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
             }
         }
 
         /** Closes the open database (used before restoring a backup file). */
-        fun closeDatabase() {
+        fun closeDatabase(centerId: Long) {
             synchronized(this) {
-                instance?.close()
-                instance = null
+                instances.remove(centerId)?.close()
+                if (instance == null || instances.isEmpty()) instance = null
+            }
+        }
+
+        /** Closes and removes a deleted center's database files. */
+        fun closeAndDelete(context: Context, centerId: Long) {
+            synchronized(this) {
+                instances.remove(centerId)?.close()
+                val file = context.getDatabasePath(dbNameFor(centerId))
+                for (suffix in listOf("", "-wal", "-shm", "-journal")) {
+                    File(file.path + suffix).delete()
+                }
             }
         }
     }

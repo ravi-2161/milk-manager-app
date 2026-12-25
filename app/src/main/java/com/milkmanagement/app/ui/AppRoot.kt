@@ -16,15 +16,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.milkmanagement.app.data.CenterManager
 import com.milkmanagement.app.ui.components.DairyBottomNav
 import com.milkmanagement.app.ui.components.LocalLanguage
+import com.milkmanagement.app.ui.screens.CenterLoginScreen
 import com.milkmanagement.app.ui.screens.ConsumersScreen
 import com.milkmanagement.app.ui.screens.DashboardScreen
 import com.milkmanagement.app.ui.screens.DocumentsScreen
@@ -40,9 +45,36 @@ import com.milkmanagement.app.ui.screens.VerifyMilkDetailsScreen
 import com.milkmanagement.app.ui.theme.DfSurface
 import com.milkmanagement.app.ui.theme.DfSurfaceLowest
 
+/** Gates the app behind center login and binds the ViewModel to the signed-in center's database. */
+@Composable
+fun AppRoot() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { CenterManager.init(context) }
+    val ready by CenterManager.ready.collectAsState()
+    val accounts by CenterManager.accounts.collectAsState()
+    val active by CenterManager.active.collectAsState()
+
+    if (!ready) return
+    if (accounts.isEmpty()) {
+        CenterLoginScreen(ownerSetup = true)
+        return
+    }
+    val center = active
+    if (center == null) {
+        CenterLoginScreen(ownerSetup = false)
+        return
+    }
+    key(center.id) {
+        val viewModel: MainViewModel = viewModel(
+            factory = MainViewModel.factory(context, center),
+        )
+        AppContent(viewModel)
+    }
+}
+
 /** Only the active route is composed at a time — avoids running all five heavy screens in parallel. */
 @Composable
-fun AppRoot(viewModel: MainViewModel) {
+private fun AppContent(viewModel: MainViewModel) {
     val language by viewModel.language.collectAsState()
 
     if (language == null) {
