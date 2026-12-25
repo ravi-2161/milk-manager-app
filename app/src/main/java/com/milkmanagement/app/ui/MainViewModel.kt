@@ -78,13 +78,14 @@ class MainViewModel(
         phone: String,
         address: String,
         bankName: String,
+        branchName: String,
         accountHolder: String,
         accountNo: String,
         ifsc: String,
         rate: Double,
     ) = viewModelScope.launch {
         try {
-            repository.addConsumer(name, phone, address, bankName, accountHolder, accountNo, ifsc, rate)
+            repository.addConsumer(name, phone, address, bankName, branchName, accountHolder, accountNo, ifsc, rate)
             say("Member added.", "உறுப்பினர் சேர்க்கப்பட்டார்.")
         } catch (e: Exception) {
             say("Could not add member.", "உறுப்பினரைச் சேர்க்க முடியவில்லை.")

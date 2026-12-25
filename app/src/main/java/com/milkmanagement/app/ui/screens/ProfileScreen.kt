@@ -373,6 +373,11 @@ fun ProfileScreen(
                 )
                 HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
                 InfoRow(
+                    label = L("Branch Name", "கிளை பெயர்"),
+                    value = consumer.branchName.ifBlank { "—" },
+                )
+                HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
+                InfoRow(
                     label = L("Account Owner", "கணக்கு உரிமையாளர்"),
                     value = consumer.accountHolder.ifBlank { "—" },
                 )
@@ -832,13 +837,14 @@ fun ProfileScreen(
         ConsumerFormDialog(
             initial = consumer,
             onDismiss = { showEdit = false },
-            onSave = { name, phone, address, bank, accountHolder, account, ifsc, rate ->
+            onSave = { name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
                 viewModel.updateConsumer(
                     consumer.copy(
                         name = name,
                         phone = phone,
                         address = address,
                         bankName = bank,
+                        branchName = branch,
                         accountHolder = accountHolder,
                         accountNo = account,
                         ifsc = ifsc,

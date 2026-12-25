@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
@@ -39,6 +42,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,10 +89,32 @@ import com.milkmanagement.app.ui.theme.DfSurfaceLow
 import com.milkmanagement.app.ui.theme.DfSurfaceLowest
 import com.milkmanagement.app.ui.theme.DfText
 import java.io.File
+import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 
-private enum class DocTemplate { MonthlyStatement, PayoutSlip }
+private enum class DocTemplate { IncentiveSheet, MonthlyStatement, PayoutSlip }
+
+private val format1Headers = listOf(
+    "Sl.No.",
+    "Member No.",
+    "Member Name",
+    "Bank Name",
+    "Branch Name",
+    "IFSC Code",
+    "SB Account Number",
+    "Qty of Milk Procured",
+    "Eligible Incentive in Rs.",
+)
+
+private fun formatIncentive(value: Double): String {
+    val text = String.format(Locale.US, "%.2f", value)
+    return when {
+        text.endsWith(".00") -> text.dropLast(1)
+        text.endsWith("0") -> text.dropLast(1)
+        else -> text
+    }
+}
 
 @Composable
 fun DocumentsScreen(
@@ -96,6 +124,8 @@ fun DocumentsScreen(
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
+    val centerName by viewModel.centerName.collectAsStateWithLifecycle()
+    val ownerName by viewModel.ownerName.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var selectedMemberId by remember(initialMemberId) { mutableLongStateOf(initialMemberId) }
@@ -108,6 +138,7 @@ fun DocumentsScreen(
     }
 
     var memberDropdownOpen by remember { mutableStateOf(false) }
+    var templatePickerOpen by remember { mutableStateOf(false) }
     var activeTemplateDialog by remember { mutableStateOf<DocTemplate?>(null) }
     var generatedBannerText by remember { mutableStateOf<String?>(null) }
     var lastGeneratedDoc by remember { mutableStateOf<SavedDocRecord?>(null) }
@@ -117,8 +148,131 @@ fun DocumentsScreen(
 
     val selectedMember = consumers.firstOrNull { it.id == selectedMemberId }
     val currentMonthKey = DateUtils.monthOf(DateUtils.todayKey())
+    val availableMonths = remember(entries, currentMonthKey) {
+        (entries.map { DateUtils.monthOf(it.dateKey) } + currentMonthKey)
+            .distinct()
+            .sortedDescending()
+    }
+    var selectedIncentiveMonth by remember { mutableLongStateOf(currentMonthKey) }
+    var monthDropdownOpen by remember { mutableStateOf(false) }
+    var incentiveRateInput by remember { mutableStateOf("") }
+
+    fun saveGeneratedDoc(
+        file: File,
+        format: String,
+        mime: String,
+        displayTitle: String,
+        banner: String,
+        printNow: Boolean,
+    ) {
+        val record = SavedDocRecord(
+            id = UUID.randomUUID().toString(),
+            title = displayTitle,
+            filePath = file.absolutePath,
+            format = format,
+            mimeType = mime,
+            createdAt = System.currentTimeMillis(),
+        )
+        SavedDocsStore.add(context, record)
+        savedDocs = SavedDocsStore.list(context)
+        lastGeneratedDoc = record
+        generatedBannerText = banner
+        activeTemplateDialog = null
+        if (printNow && record.format == "PDF") {
+            DocumentGenerator.printPdf(context, file, displayTitle)
+        }
+    }
+
+    fun generateIncentiveSheet(format: String, printNow: Boolean = false) {
+        if (consumers.isEmpty()) {
+            noMemberWarning = true
+            activeTemplateDialog = null
+            return
+        }
+        noMemberWarning = false
+        val monthKey = selectedIncentiveMonth
+        val rate = incentiveRateInput.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+        val year = (monthKey / 100).toInt()
+        val month = (monthKey % 100).toInt()
+        val calendar = Calendar.getInstance().apply {
+            clear()
+            set(year, month - 1, 1)
+        }
+        val lastDay = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val monthLabel = DfDate.monthYearFull(monthKey)
+        val periodLine = String.format(
+            Locale.US,
+            "Incentive for the period from %02d.%02d.%d to %02d.%02d.%d",
+            1, month, year, lastDay, month, year,
+        )
+        val headerLines = listOf(
+            "Member Bank Account Details",
+            "Name of the MPCS:${centerName.ifBlank { "-" }}",
+            "Secretary Name & Mobile No. ${ownerName.ifBlank { "-" }}",
+            periodLine,
+        )
+        val byConsumer = entries
+            .filter { DateUtils.monthOf(it.dateKey) == monthKey }
+            .groupBy { it.consumerId }
+        val sortedMembers = consumers.sortedBy {
+            it.memberCode.removePrefix("M").toIntOrNull() ?: Int.MAX_VALUE
+        }
+        var totalQty = 0.0
+        var totalIncentive = 0.0
+        val tableRows = sortedMembers.mapIndexed { index, member ->
+            val qty = byConsumer[member.id].orEmpty().sumOf { it.litres }
+            val incentive = qty * rate
+            totalQty += qty
+            totalIncentive += incentive
+            listOf(
+                (index + 1).toString(),
+                member.memberCode.removePrefix("M")
+                    .takeIf { it.toIntOrNull() != null } ?: member.memberCode,
+                member.accountHolder.ifBlank { member.name },
+                member.bankName,
+                member.branchName,
+                member.ifsc,
+                member.accountNo,
+                String.format(Locale.US, "%.1f", qty),
+                formatIncentive(incentive),
+            )
+        }
+        val totalRow = listOf(
+            "", "", "", "", "", "", "TOTAL",
+            String.format(Locale.US, "%.1f", totalQty),
+            formatIncentive(totalIncentive),
+        )
+        val fileStem = "${centerName.ifBlank { "VRPD 119 Kalpadai" }} Incentive Amount $monthLabel"
+        val pdfMime = "application/pdf"
+        val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        val xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        val (file, mime) = when (format) {
+            "DOCX" -> DocumentGenerator.writeFormat1Docx(
+                context, headerLines, format1Headers, tableRows, totalRow, fileStem,
+            ) to docxMime
+            "XLSX" -> DocumentGenerator.writeFormat1Xlsx(
+                context, headerLines, format1Headers, tableRows, totalRow, fileStem,
+            ) to xlsxMime
+            else -> DocumentGenerator.writeFormat1Pdf(
+                context, headerLines, format1Headers, tableRows, totalRow, fileStem,
+            ) to pdfMime
+        }
+        val displayTitle = "Format 1 — ${DfDate.monthShort(monthKey)} Incentive Sheet"
+        saveGeneratedDoc(
+            file = file,
+            format = format,
+            mime = mime,
+            displayTitle = displayTitle,
+            banner = "Format 1 Incentive Sheet for $monthLabel added to Saved Documents.",
+            printNow = printNow,
+        )
+    }
 
     fun generateDocument(template: DocTemplate, format: String, printNow: Boolean = false) {
+        if (template == DocTemplate.IncentiveSheet) {
+            generateIncentiveSheet(format, printNow)
+            return
+        }
         val member = selectedMember
         if (member == null) {
             noMemberWarning = true
@@ -180,6 +334,7 @@ fun DocumentsScreen(
                     listOf("Member ID", member.memberCode),
                     listOf("Member Name", member.name),
                     listOf("Bank Name", member.bankName.ifBlank { "-" }),
+                    listOf("Branch Name", member.branchName.ifBlank { "-" }),
                     listOf("Account Owner", member.accountHolder.ifBlank { "-" }),
                     listOf("Account Number", member.accountNo.ifBlank { "-" }),
                     listOf("IFSC Code", member.ifsc.ifBlank { "-" }),
@@ -201,27 +356,18 @@ fun DocumentsScreen(
                 "application/pdf"
         }
 
-        val record = SavedDocRecord(
-            id = UUID.randomUUID().toString(),
-            title = docDisplayTitle,
-            filePath = file.absolutePath,
+        saveGeneratedDoc(
+            file = file,
             format = format,
-            mimeType = mime,
-            createdAt = System.currentTimeMillis(),
+            mime = mime,
+            displayTitle = docDisplayTitle,
+            banner = if (template == DocTemplate.MonthlyStatement) {
+                "Monthly Milk Statement for ${member.name} (${member.memberCode}) added to Saved Documents."
+            } else {
+                "Member Payout Slip for ${member.name} (${member.memberCode}) added to Saved Documents."
+            },
+            printNow = printNow,
         )
-        SavedDocsStore.add(context, record)
-        savedDocs = SavedDocsStore.list(context)
-        lastGeneratedDoc = record
-        generatedBannerText = if (template == DocTemplate.MonthlyStatement) {
-            "Monthly Milk Statement for ${member.name} (${member.memberCode}) added to Saved Documents."
-        } else {
-            "Member Payout Slip for ${member.name} (${member.memberCode}) added to Saved Documents."
-        }
-
-        activeTemplateDialog = null
-        if (printNow && format == "PDF") {
-            DocumentGenerator.printPdf(context, file, docDisplayTitle)
-        }
     }
 
     Column(
@@ -234,10 +380,7 @@ fun DocumentsScreen(
             subtitle = L("Customer statements & files", "வாடிக்கையாளர் அறிக்கைகள் & கோப்புகள்"),
             trailing = {
                 Button(
-                    onClick = {
-                        if (selectedMember == null) noMemberWarning = true
-                        else activeTemplateDialog = DocTemplate.MonthlyStatement
-                    },
+                    onClick = { templatePickerOpen = true },
                     shape = RoundedCornerShape(12.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -478,13 +621,63 @@ fun DocumentsScreen(
         }
     }
 
+    // Document Type Picker
+    if (templatePickerOpen) {
+        AlertDialog(
+            onDismissRequest = { templatePickerOpen = false },
+            containerColor = DfSurfaceLowest,
+            shape = RoundedCornerShape(16.dp),
+            title = { Text(L("Choose Document", "ஆவணத்தைத் தேர்ந்தெடு"), style = DfText.HeadlineMd) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DocActionOption(
+                        Icons.Outlined.TableChart,
+                        L("Format 1 — Incentive Amount Sheet", "வடிவம் 1 — ஊக்கத்தொகைப் பட்டியல்"),
+                    ) {
+                        templatePickerOpen = false
+                        activeTemplateDialog = DocTemplate.IncentiveSheet
+                    }
+                    Text(
+                        text = L(
+                            "All members · Bank Account Owner as payee · 9-column MPCS incentive sheet",
+                            "அனைத்து உறுப்பினர்கள் · கணக்கு உரிமையாளர் பெயர் · 9 நிரல் MPCS ஊக்கத்தொகைப் பட்டியல்",
+                        ),
+                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    DocActionOption(
+                        Icons.Outlined.ReceiptLong,
+                        L("Monthly Milk Statement", "மாதாந்திர பால் அறிக்கை"),
+                    ) {
+                        templatePickerOpen = false
+                        if (selectedMember == null) noMemberWarning = true
+                        else activeTemplateDialog = DocTemplate.MonthlyStatement
+                    }
+                    DocActionOption(
+                        Icons.Outlined.Description,
+                        L("Member Payout Slip", "உறுப்பினர் ஊதிய ரசீது"),
+                    ) {
+                        templatePickerOpen = false
+                        if (selectedMember == null) noMemberWarning = true
+                        else activeTemplateDialog = DocTemplate.PayoutSlip
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { templatePickerOpen = false }) {
+                    Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
+                }
+            },
+        )
+    }
+
     // Format Picker Dialog for Generating a Template
     activeTemplateDialog?.let { template ->
         val member = selectedMember
-        val heading = if (template == DocTemplate.MonthlyStatement) {
-            L("Monthly Milk Statement", "மாதாந்திர பால் அறிக்கை")
-        } else {
-            L("Member Payout Slip", "உறுப்பினர் ஊதிய ரசீது")
+        val heading = when (template) {
+            DocTemplate.IncentiveSheet -> L("Format 1 — Incentive Amount Sheet", "வடிவம் 1 — ஊக்கத்தொகைப் பட்டியல்")
+            DocTemplate.MonthlyStatement -> L("Monthly Milk Statement", "மாதாந்திர பால் அறிக்கை")
+            DocTemplate.PayoutSlip -> L("Member Payout Slip", "உறுப்பினர் ஊதிய ரசீது")
         }
         AlertDialog(
             onDismissRequest = { activeTemplateDialog = null },
@@ -492,8 +685,72 @@ fun DocumentsScreen(
             shape = RoundedCornerShape(16.dp),
             title = { Text(heading, style = DfText.HeadlineMd) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (member != null) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (template == DocTemplate.IncentiveSheet) {
+                        Text(text = L("Select Month", "மாதத்தைத் தேர்ந்தெடு"), style = DfText.LabelSm)
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(DfSurfaceLow)
+                                    .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
+                                    .clickable { monthDropdownOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(DfDate.monthYearFull(selectedIncentiveMonth), style = DfText.BodyMd)
+                                Icon(
+                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = DfOnSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = monthDropdownOpen,
+                                onDismissRequest = { monthDropdownOpen = false },
+                                modifier = Modifier.background(DfSurfaceLowest),
+                            ) {
+                                availableMonths.forEach { key ->
+                                    DropdownMenuItem(
+                                        text = { Text(DfDate.monthYearFull(key), style = DfText.BodyMd) },
+                                        onClick = {
+                                            selectedIncentiveMonth = key
+                                            monthDropdownOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = incentiveRateInput,
+                            onValueChange = { incentiveRateInput = it },
+                            label = { Text(L("Incentive rate (₹ per litre)", "ஊக்கத்தொகை விகிதம் (₹ ஒரு லிட்டர்)")) },
+                            placeholder = { Text("3") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = DfPrimary,
+                                unfocusedBorderColor = DfOutlineVariant,
+                                focusedContainerColor = DfSurfaceLow,
+                                unfocusedContainerColor = DfSurfaceLow,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = L(
+                                "Member Name uses the Bank Account Owner. Leave rate blank until rules are set.",
+                                "உறுப்பினர் பெயரில் வங்கி கணக்கு உரிமையாளர் பெயர் பயன்படும். விகிதம் நிர்ணயம் ஆகும் வரை காலியாக விடவும்.",
+                            ),
+                            style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                        )
+                    } else if (member != null) {
                         Text(
                             text = "${member.name} (${member.memberCode}) · ${DfDate.monthYearFull(currentMonthKey)}",
                             style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),

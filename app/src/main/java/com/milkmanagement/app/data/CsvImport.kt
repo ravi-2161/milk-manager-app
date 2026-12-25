@@ -9,6 +9,7 @@ object CsvImport {
         val phone: String,
         val address: String,
         val bankName: String,
+        val branchName: String,
         val accountHolder: String,
         val accountNo: String,
         val ifsc: String,
@@ -75,7 +76,8 @@ object CsvImport {
             "account holder", "account owner", "account name", "holder", "owner",
             "உரிமையாளர்", "கணக்கு பெயர்", "கணக்கு உரிமையாளர்",
         )
-        val bankCol = column("bank", "வங்கி", exclude = ownerExclude + listOf("ifsc"))
+        val bankCol = column("bank", "வங்கி", exclude = ownerExclude + listOf("ifsc", "branch", "கிளை"))
+        val branchCol = column("branch", "கிளை")
         val accountCol = column("account", "a/c", "கணக்கு", exclude = ownerExclude + listOf("ifsc"))
         val ifscCol = column("ifsc")
         val rateCol = column("rate", "price", "விலை")
@@ -93,6 +95,7 @@ object CsvImport {
                 phone = if (phoneCol != null) value(phoneCol) else fields.getOrElse(2) { "" },
                 address = if (addressCol != null) value(addressCol) else fields.getOrElse(3) { "" },
                 bankName = if (bankCol != null) value(bankCol) else fields.getOrElse(4) { "" },
+                branchName = if (branchCol != null) value(branchCol) else "",
                 accountHolder = if (accountHolderCol != null) value(accountHolderCol) else "",
                 accountNo = if (accountCol != null) value(accountCol) else fields.getOrElse(5) { "" },
                 ifsc = if (ifscCol != null) value(ifscCol) else fields.getOrElse(6) { "" },
