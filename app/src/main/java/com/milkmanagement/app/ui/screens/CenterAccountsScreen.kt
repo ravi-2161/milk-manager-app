@@ -69,6 +69,8 @@ fun CenterAccountsPage(onBack: () -> Unit) {
     val createdMsg = L("Center account created.", "மைய கணக்கு உருவாக்கப்பட்டது.")
     val updatedMsg = L("Password updated.", "கடவுச்சொல் புதுப்பிக்கப்பட்டது.")
     val deletedMsg = L("Center account and its data deleted.", "மைய கணக்கும் அதன் தரவும் நீக்கப்பட்டது.")
+    val enterCenterName = L("Enter center name", "மையப் பெயரை உள்ளிடவும்")
+    val shortPass = L("Password must be at least 4 characters", "கடவுச்சொல் குறைந்தது 4 எழுத்துகள் வேண்டும்")
 
     Column(modifier = Modifier.fillMaxSize().background(DfSurface)) {
         DairyHeader(
@@ -87,7 +89,7 @@ fun CenterAccountsPage(onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = L("Add a New Center Login", "புதிய மைய உள்நுழைவு"),
-                        style = DfText.TitleSm,
+                        style = DfText.TitleMd,
                     )
                     OutlinedTextField(
                         value = centerName,
@@ -120,8 +122,8 @@ fun CenterAccountsPage(onBack: () -> Unit) {
                         onClick = {
                             scope.launch {
                                 try {
-                                    require(centerName.isNotBlank()) { L("Enter center name", "மையப் பெயரை உள்ளிடவும்") }
-                                    require(centerPassword.length >= 4) { L("Password must be at least 4 characters", "கடவுச்சொல் குறைந்தது 4 எழுத்துகள் வேண்டும்") }
+                                    require(centerName.isNotBlank()) { enterCenterName }
+                                    require(centerPassword.length >= 4) { shortPass }
                                     CenterManager.createCenter(
                                         context,
                                         centerName.trim(),
@@ -143,7 +145,7 @@ fun CenterAccountsPage(onBack: () -> Unit) {
 
             status?.let { Text(it, style = DfText.LabelSm.copy(color = DfPrimary)) }
 
-            Text(L("Created Centers", "உருவாக்கப்பட்ட மையங்கள்"), style = DfText.TitleSm)
+            Text(L("Created Centers", "உருவாக்கப்பட்ட மையங்கள்"), style = DfText.TitleMd)
             for (account in accounts) {
                 DairyCard(contentPadding = 14.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -229,7 +231,7 @@ fun CenterAccountsPage(onBack: () -> Unit) {
                 TextButton(onClick = {
                     scope.launch {
                         try {
-                            require(newPassword.length >= 4) { L("Password must be at least 4 characters", "கடவுச்சொல் குறைந்தது 4 எழுத்துகள் வேண்டும்") }
+                            require(newPassword.length >= 4) { shortPass }
                             CenterManager.changePassword(context, target, newPassword)
                             status = updatedMsg
                             changingFor = null

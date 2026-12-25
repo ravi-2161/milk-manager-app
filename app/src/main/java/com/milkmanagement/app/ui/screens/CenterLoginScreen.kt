@@ -60,6 +60,7 @@ fun CenterLoginScreen(ownerSetup: Boolean) {
     val wrongLogin = L("Wrong center name or password.", "மையப் பெயர் அல்லது கடவுச்சொல் தவறு.")
     val shortPass = L("Password must be at least 4 characters.", "கடவுச்சொல் குறைந்தது 4 எழுத்துகள் வேண்டும்.")
     val mismatch = L("Passwords do not match.", "கடவுச்சொல்கள் பொருந்தவில்லை.")
+    val enterCenter = L("Enter center name", "மையப் பெயரை உள்ளிடவும்")
 
     Column(
         modifier = Modifier
@@ -138,7 +139,7 @@ fun CenterLoginScreen(ownerSetup: Boolean) {
                             error = null
                             try {
                                 if (centerName.isBlank()) {
-                                    error = L("Enter center name", "மையப் பெயரை உள்ளிடவும்")
+                                    error = enterCenter
                                     return@launch
                                 }
                                 if (password.length < 4) {
