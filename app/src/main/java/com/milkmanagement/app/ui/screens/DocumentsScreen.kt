@@ -1,5 +1,6 @@
 package com.milkmanagement.app.ui.screens
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -156,6 +157,10 @@ fun DocumentsScreen(
     val savedDocs by viewModel.generatedDocuments.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    val savedFormatBanner = L(
+        "New format saved to database. Tap Generate to create a document.",
+        "புதிய வடிவம் database-ல் சேமிக்கப்பட்டது. ஆவணம் உருவாக்க Generate அழுத்தவும்.",
+    )
     var tabIndex by remember { mutableIntStateOf(0) }
     var generatedBannerText by remember { mutableStateOf<String?>(null) }
     var lastGeneratedDoc by remember { mutableStateOf<GeneratedDocument?>(null) }
@@ -871,10 +876,7 @@ fun DocumentsScreen(
                             newFormatNotes = ""
                             newFormatPhotos.clear()
                             tabIndex = 0
-                            generatedBannerText = L(
-                                "New format saved to database. Tap Generate to create a document.",
-                                "புதிய வடிவம் database-ல் சேமிக்கப்பட்டது. ஆவணம் உருவாக்க Generate அழுத்தவும்.",
-                            )
+                            generatedBannerText = savedFormatBanner
                         },
                         enabled = newFormatName.isNotBlank(),
                         shape = RoundedCornerShape(12.dp),
