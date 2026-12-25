@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 @Entity(
     tableName = "consumers",
@@ -71,4 +72,32 @@ data class Payment(
     val dateKey: Long,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** User-defined format created from a photo — no automatic calculation is performed. */
+@Entity(tableName = "custom_formats")
+data class CustomFormat(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val photoPaths: String = "",
+    val headersCsv: String = "",
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Every generated format document is stored in the local Room database. */
+@Entity(
+    tableName = "generated_documents",
+    indices = [Index(value = ["createdAt"]), Index(value = ["formatKey"])]
+)
+data class GeneratedDocument(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val fileName: String,
+    val formatKey: String,
+    val formatLabel: String,
+    val fileFormat: String,
+    val mimeType: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val fileBytes: ByteArray = ByteArray(0),
 )

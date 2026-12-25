@@ -8,14 +8,22 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Consumer::class, MilkEntry::class, Payment::class],
-    version = 4,
+    entities = [
+        Consumer::class,
+        MilkEntry::class,
+        Payment::class,
+        CustomFormat::class,
+        GeneratedDocument::class,
+    ],
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun consumerDao(): ConsumerDao
     abstract fun milkDao(): MilkDao
     abstract fun paymentDao(): PaymentDao
+    abstract fun customFormatDao(): CustomFormatDao
+    abstract fun generatedDocumentDao(): GeneratedDocumentDao
 
     companion object {
         @Volatile
@@ -39,13 +47,44 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS custom_formats (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        photoPaths TEXT NOT NULL,
+                        headersCsv TEXT NOT NULL,
+                        notes TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )""".trimIndent()
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS generated_documents (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        fileName TEXT NOT NULL,
+                        formatKey TEXT NOT NULL,
+                        formatLabel TEXT NOT NULL,
+                        fileFormat TEXT NOT NULL,
+                        mimeType TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        fileBytes BLOB NOT NULL
+                    )""".trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generated_documents_createdAt ON generated_documents(createdAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_generated_documents_formatKey ON generated_documents(formatKey)")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "milk_manager.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .build().also { instance = it }
             }
 
         /** Closes the open database (used before restoring a backup file). */

@@ -67,3 +67,33 @@ interface PaymentDao {
     @Delete
     suspend fun delete(payment: Payment)
 }
+
+@Dao
+interface CustomFormatDao {
+    @Query("SELECT * FROM custom_formats ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<CustomFormat>>
+
+    @Query("SELECT * FROM custom_formats ORDER BY createdAt DESC")
+    suspend fun getAll(): List<CustomFormat>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(format: CustomFormat)
+
+    @Delete
+    suspend fun delete(format: CustomFormat)
+}
+
+@Dao
+interface GeneratedDocumentDao {
+    @Query("SELECT * FROM generated_documents ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<GeneratedDocument>>
+
+    @Query("SELECT * FROM generated_documents ORDER BY createdAt DESC")
+    suspend fun getAll(): List<GeneratedDocument>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(document: GeneratedDocument)
+
+    @Delete
+    suspend fun delete(document: GeneratedDocument)
+}

@@ -7,10 +7,24 @@ class MilkRepository(private val db: AppDatabase) {
     private val consumerDao = db.consumerDao()
     private val milkDao = db.milkDao()
     private val paymentDao = db.paymentDao()
+    private val customFormatDao = db.customFormatDao()
+    private val generatedDocumentDao = db.generatedDocumentDao()
 
     val consumers: Flow<List<Consumer>> = consumerDao.observeAll()
     val entries: Flow<List<MilkEntry>> = milkDao.observeAll()
     val payments: Flow<List<Payment>> = paymentDao.observeAll()
+    val customFormats: Flow<List<CustomFormat>> = customFormatDao.observeAll()
+    val generatedDocuments: Flow<List<GeneratedDocument>> = generatedDocumentDao.observeAll()
+
+    suspend fun saveCustomFormat(format: CustomFormat) = customFormatDao.upsert(format)
+
+    suspend fun deleteCustomFormat(format: CustomFormat) = customFormatDao.delete(format)
+
+    suspend fun saveGeneratedDocument(document: GeneratedDocument) =
+        generatedDocumentDao.upsert(document)
+
+    suspend fun deleteGeneratedDocument(document: GeneratedDocument) =
+        generatedDocumentDao.delete(document)
 
     suspend fun addConsumer(
         name: String,

@@ -9,6 +9,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.milkmanagement.app.data.AppDatabase
 import com.milkmanagement.app.data.Consumer
+import com.milkmanagement.app.data.CustomFormat
+import com.milkmanagement.app.data.GeneratedDocument
 import com.milkmanagement.app.data.CsvImport
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.MilkEntry
@@ -46,6 +48,12 @@ class MainViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
     val payments: StateFlow<List<Payment>> = repository.payments.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
+    val customFormats: StateFlow<List<CustomFormat>> = repository.customFormats.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
+    val generatedDocuments: StateFlow<List<GeneratedDocument>> = repository.generatedDocuments.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
 
@@ -167,6 +175,29 @@ class MainViewModel(
             "Imported $imported members, skipped $skipped.",
             "$imported உறுப்பினர்கள் சேர்க்கப்பட்டனர், $skipped தவிர்க்கப்பட்டனர்."
         )
+    }
+
+    fun saveCustomFormat(format: CustomFormat) = viewModelScope.launch {
+        try {
+            repository.saveCustomFormat(format)
+            say("New format saved.", "புதிய வடிவம் சேமிக்கப்பட்டது.")
+        } catch (e: Exception) {
+            say("Could not save format.", "வடிவத்தைச் சேமிக்க முடியவில்லை.")
+        }
+    }
+
+    fun deleteCustomFormat(format: CustomFormat) = viewModelScope.launch {
+        repository.deleteCustomFormat(format)
+        say("Format deleted.", "வடிவம் நீக்கப்பட்டது.")
+    }
+
+    fun saveGeneratedDocument(document: GeneratedDocument) = viewModelScope.launch {
+        repository.saveGeneratedDocument(document)
+    }
+
+    fun deleteGeneratedDocument(document: GeneratedDocument) = viewModelScope.launch {
+        repository.deleteGeneratedDocument(document)
+        say("Document deleted.", "ஆவணம் நீக்கப்பட்டது.")
     }
 
     companion object {

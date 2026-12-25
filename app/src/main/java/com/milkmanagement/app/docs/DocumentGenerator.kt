@@ -191,10 +191,23 @@ object DocumentGenerator {
         return file
     }
 
-    private fun sheetRow(rowNumber: Int, cells: List<String>): String {
+    private fun sheetRow(rowNumber: Int, cells: List<String>, style: Int? = null): String {
         val cellXml = cells.mapIndexed { index, value ->
             val ref = "${columnLetter(index)}$rowNumber"
-            "<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${escapeXml(value)}</t></is></c>"
+            val s = style?.let { " s=\"$it\"" } ?: ""
+            "<c r=\"$ref\"$s t=\"inlineStr\"><is><t xml:space=\"preserve\">${escapeXml(value)}</t></is></c>"
+        }.joinToString("")
+        return "<row r=\"$rowNumber\">$cellXml</row>"
+    }
+
+    private fun sheetRowStyled(
+        rowNumber: Int,
+        cells: List<String>,
+        styleFor: (Int, String) -> Int,
+    ): String {
+        val cellXml = cells.mapIndexed { index, value ->
+            val ref = "${columnLetter(index)}$rowNumber"
+            "<c r=\"$ref\" s=\"${styleFor(index, value)}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${escapeXml(value)}</t></is></c>"
         }.joinToString("")
         return "<row r=\"$rowNumber\">$cellXml</row>"
     }
@@ -255,6 +268,18 @@ object DocumentGenerator {
             strokeWidth = 0.6f
             color = android.graphics.Color.BLACK
         }
+        val headBgPaint = Paint().apply {
+            style = Paint.Style.FILL
+            color = android.graphics.Color.rgb(232, 236, 240)
+        }
+        val aligns = DocumentLayout.alignments(headers, rows)
+
+        fun cellX(align: DocumentLayout.Align, text: String, paint: Paint, x: Float, width: Float): Float =
+            when (align) {
+                DocumentLayout.Align.LEFT -> x + 3f
+                DocumentLayout.Align.CENTER -> x + (width - paint.measureText(text)) / 2f
+                DocumentLayout.Align.RIGHT -> x + width - 3f - paint.measureText(text)
+            }
 
         var pageNumber = 1
         var page = document.startPage(
@@ -286,6 +311,7 @@ object DocumentGenerator {
                 wrapLines(headers[i], headPaint, format1Widths.getOrElse(i) { 80f } - 6f, 3).size
             } ?: 1
             val bottom = cy + 8f + maxLines * 9f + 3f
+            canvas.drawRect(margin, cy, margin + tableWidth, bottom, headBgPaint)
             canvas.drawRect(margin, cy, margin + tableWidth, bottom, gridPaint)
             var x = margin
             format1Widths.indices.forEach { i ->
@@ -298,8 +324,12 @@ object DocumentGenerator {
                     format1Widths[i] - 6f,
                     3,
                 )
+                val align = aligns.getOrElse(i) { DocumentLayout.Align.LEFT }
                 lines.forEachIndexed { li, line ->
-                    canvas.drawText(line, x + 3f, cy + 10f + li * 9f, headPaint)
+                    val hx = if (align == DocumentLayout.Align.CENTER) {
+                        cellX(align, line, headPaint, x, format1Widths[i])
+                    } else x + 3f
+                    canvas.drawText(line, hx, cy + 10f + li * 9f, headPaint)
                 }
                 x += format1Widths[i]
             }
@@ -317,8 +347,10 @@ object DocumentGenerator {
             var x = margin
             format1Widths.indices.forEach { i ->
                 if (i > 0) canvas.drawLine(x, top, x, bottom, gridPaint)
+                val align = aligns.getOrElse(i) { DocumentLayout.Align.LEFT }
                 linesPerCell[i].forEachIndexed { li, line ->
-                    canvas.drawText(line, x + 3f, top + 10f + li * 9f, paint)
+                    val cx = cellX(align, line, paint, x, format1Widths[i])
+                    canvas.drawText(line, cx, top + 10f + li * 9f, paint)
                 }
                 x += format1Widths[i]
             }
@@ -380,6 +412,29 @@ object DocumentGenerator {
         return out.ifEmpty { listOf("") }
     }
 
+    private fun tableRowAligned(
+        cells: List<String>,
+        twips: FloatArray,
+        aligns: List<DocumentLayout.Align>,
+        bold: Boolean = false,
+        header: Boolean = false,
+    ): String {
+        val boldTag = if (bold) "<w:b/>" else ""
+        val shade = if (header) "<w:shd w:val=\"clear\" w:fill=\"E8ECF0\"/>" else ""
+        val cellXml = cells.indices.joinToString("") { i ->
+            val cell = cells.getOrElse(i) { "" }
+            val jc = if (header) "center" else when (aligns.getOrElse(i) { DocumentLayout.Align.LEFT }) {
+                DocumentLayout.Align.RIGHT -> "right"
+                DocumentLayout.Align.CENTER -> "center"
+                else -> "left"
+            }
+            "<w:tc><w:tcPr><w:tcW w:w=\"${twips.getOrElse(i) { 1200f }.toInt()}\" w:type=\"dxa\"/>$shade</w:tcPr>" +
+                "<w:p><w:pPr><w:jc w:val=\"$jc\"/></w:pPr><w:r><w:rPr>$boldTag</w:rPr>" +
+                "<w:t xml:space=\"preserve\">${escapeXml(cell)}</w:t></w:r></w:p></w:tc>"
+        }
+        return "<w:tr>${if (header) "<w:trPr><w:tblHeader/></w:trPr>" else ""}$cellXml</w:tr>"
+    }
+
     fun writeFormat1Docx(
         context: Context,
         headerLines: List<String>,
@@ -388,19 +443,24 @@ object DocumentGenerator {
         totalRow: List<String>,
         fileStem: String,
     ): File {
+        val aligns = DocumentLayout.alignments(headers, rows + listOf(totalRow))
+        val totalTwips = 15398
+        val scale = totalTwips / format1Widths.sum()
+        val twips = FloatArray(format1Widths.size) { format1Widths[it] * scale }
         val body = StringBuilder()
         headerLines.forEachIndexed { index, line ->
             if (line.isNotBlank()) body.append(paragraph(line, bold = index == 0 || index == 3, size = 22))
         }
         body.append("<w:p/>")
-        body.append("<w:tbl><w:tblPr><w:tblBorders>")
+        body.append("<w:tbl><w:tblPr><w:tblW w:w=\"$totalTwips\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/><w:tblBorders>")
         for (edge in listOf("top", "left", "bottom", "right", "insideH", "insideV")) {
             body.append("<w:$edge w:val=\"single\" w:sz=\"4\" w:color=\"999999\"/>")
         }
         body.append("</w:tblBorders></w:tblPr>")
-        body.append(tableRow(headers, bold = true))
-        rows.forEach { body.append(tableRow(it, bold = false)) }
-        body.append(tableRow(totalRow, bold = true))
+        body.append("<w:tblGrid>${twips.joinToString("") { "<w:gridCol w:w=\"${it.toInt()}\"/>" }}</w:tblGrid>")
+        body.append(tableRowAligned(headers, twips, aligns, bold = true, header = true))
+        rows.forEach { body.append(tableRowAligned(it, twips, aligns, bold = false)) }
+        body.append(tableRowAligned(totalRow, twips, aligns, bold = true))
         body.append("</w:tbl>")
 
         val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -433,34 +493,72 @@ object DocumentGenerator {
         colWidths.forEachIndexed { i, width ->
             sheet.append("<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"$width\" customWidth=\"1\"/>")
         }
+        val aligns = DocumentLayout.alignments(headers, rows + listOf(totalRow))
         sheet.append("</cols><sheetData>")
-        sheet.append(sheetRow(1, listOf(headerLines.getOrElse(0) { "" })))
+        sheet.append(sheetRow(1, listOf(headerLines.getOrElse(0) { "" }), style = 3))
         sheet.append(
             sheetRow(
                 2,
                 listOf(headerLines.getOrElse(1) { "" }) + listOf("", "", "", "") +
                     listOf(headerLines.getOrElse(2) { "" }),
+                style = 0,
             )
         )
-        sheet.append(sheetRow(3, listOf("", "", "", headerLines.getOrElse(3) { "" })))
-        sheet.append(sheetRow(5, headers))
+        sheet.append(sheetRow(3, listOf("", "", "", headerLines.getOrElse(3) { "" }), style = 0))
+        sheet.append(sheetRow(5, headers, style = 1))
         var nextRow = 6
-        rows.forEach { sheet.append(sheetRow(nextRow++, it)) }
-        sheet.append(sheetRow(nextRow, totalRow))
+        rows.forEach { row ->
+            sheet.append(
+                sheetRowStyled(nextRow++, row) { i, value ->
+                    when (aligns.getOrElse(i) { DocumentLayout.Align.LEFT }) {
+                        DocumentLayout.Align.RIGHT -> 2
+                        DocumentLayout.Align.CENTER -> 4
+                        else -> 0
+                    }
+                }
+            )
+        }
+        sheet.append(
+            sheetRowStyled(nextRow, totalRow) { i, value ->
+                when (aligns.getOrElse(i) { DocumentLayout.Align.LEFT }) {
+                    DocumentLayout.Align.RIGHT -> 5
+                    DocumentLayout.Align.CENTER -> 4
+                    else -> 6
+                }
+            }
+        )
         sheet.append("</sheetData><mergeCells count=\"4\">")
         sheet.append("<mergeCell ref=\"A1:I1\"/><mergeCell ref=\"A2:E2\"/>")
         sheet.append("<mergeCell ref=\"F2:I2\"/><mergeCell ref=\"D3:H3\"/>")
         sheet.append("</mergeCells></worksheet>")
 
+        val stylesXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8ECF0"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF888888"/></left><right style="thin"><color rgb="FF888888"/></right><top style="thin"><color rgb="FF888888"/></top><bottom style="thin"><color rgb="FF888888"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="7">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+</cellXfs>
+</styleSheet>"""
+
         val entries = linkedMapOf(
             "[Content_Types].xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""",
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>""",
             "_rels/.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""",
             "xl/workbook.xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Incentive Sheet" sheetId="1" r:id="rId1"/></sheets></workbook>""",
             "xl/_rels/workbook.xml.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""",
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""",
+            "xl/styles.xml" to stylesXml,
             "xl/worksheets/sheet1.xml" to sheet.toString(),
         )
         val file = File(documentsDir(context), "${safeName(fileStem)}-${stamp()}.xlsx")
