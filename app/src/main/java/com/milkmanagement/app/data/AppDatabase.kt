@@ -15,8 +15,9 @@ import java.io.File
         Payment::class,
         CustomFormat::class,
         GeneratedDocument::class,
+        MonthlyReport::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -25,6 +26,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun paymentDao(): PaymentDao
     abstract fun customFormatDao(): CustomFormatDao
     abstract fun generatedDocumentDao(): GeneratedDocumentDao
+    abstract fun monthlyReportDao(): MonthlyReportDao
 
     companion object {
         @Volatile
@@ -95,6 +97,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `monthly_reports` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `consumerId` INTEGER NOT NULL,
+                        `monthKey` INTEGER NOT NULL,
+                        `litres` REAL NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`consumerId`) REFERENCES `consumers`(`id`)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )""".trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_monthly_reports_consumerId_monthKey` " +
+                        "ON `monthly_reports` (`consumerId`, `monthKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_monthly_reports_consumerId` " +
+                        "ON `monthly_reports` (`consumerId`)"
+                )
+            }
+        }
+
         @JvmStatic
         fun get(context: Context, centerId: Long = 1L): AppDatabase =
             synchronized(this) {
@@ -104,7 +131,9 @@ abstract class AppDatabase : RoomDatabase() {
                         context.applicationContext,
                         AppDatabase::class.java,
                         dbNameFor(centerId),
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    ).addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+                    )
                         .build().also {
                             instances[centerId] = it
                             instance = it

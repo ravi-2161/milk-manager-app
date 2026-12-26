@@ -74,6 +74,35 @@ data class Payment(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
+/**
+ * Member monthly totals entered on the Milk Entry "Monthly Report" tab.
+ * Used by reports when a member has no daily entries for that month;
+ * daily entries always win when both exist. No morning/evening session.
+ */
+@Entity(
+    tableName = "monthly_reports",
+    foreignKeys = [
+        ForeignKey(
+            entity = Consumer::class,
+            parentColumns = ["id"],
+            childColumns = ["consumerId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [
+        Index(value = ["consumerId"]),
+        Index(value = ["consumerId", "monthKey"], unique = true),
+    ]
+)
+data class MonthlyReport(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val consumerId: Long,
+    val monthKey: Long,
+    val litres: Double,
+    val amount: Double,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 /** User-defined format created from a photo — no automatic calculation is performed. */
 @Entity(tableName = "custom_formats")
 data class CustomFormat(

@@ -102,14 +102,17 @@ private data class BreakdownRow(
     val label: String,
     val morning: Double,
     val evening: Double,
+    /** Monthly-report litres used where a member had no daily entries (monthly period only). */
+    val extra: Double = 0.0,
 ) {
-    val total: Double get() = morning + evening
+    val total: Double get() = morning + evening + extra
 }
 
 @Composable
 fun ReportsScreen(viewModel: MainViewModel) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val monthlyReports by viewModel.monthlyReports.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var period by remember { mutableStateOf(ReportPeriod.Daily) }
@@ -133,7 +136,23 @@ fun ReportsScreen(viewModel: MainViewModel) {
 
     val statMorning = periodEntries.filter { it.session == "M" }.sumOf { it.litres }
     val statEvening = periodEntries.filter { it.session == "E" }.sumOf { it.litres }
-    val statTotal = statMorning + statEvening
+
+    // Precedence rule: daily entries always win; monthly data is used only for
+    // members that have no daily entries at all in the selected month.
+    val monthlyFallback = remember(entries, monthlyReports, period, filterDateKey) {
+        if (period != ReportPeriod.Monthly) emptyList()
+        else {
+            val withDaily = entries
+                .filter { DateUtils.monthOf(it.dateKey) == selectedMonthKey }
+                .map { it.consumerId }
+                .toSet()
+            monthlyReports.filter {
+                it.monthKey == selectedMonthKey && it.consumerId !in withDaily
+            }
+        }
+    }
+    val fallbackLitres = monthlyFallback.sumOf { it.litres }
+    val statTotal = statMorning + statEvening + fallbackLitres
 
     // Chart bars built strictly from real Room entries
     val chartBars = remember(entries, period, filterDateKey) {
@@ -209,16 +228,23 @@ fun ReportsScreen(viewModel: MainViewModel) {
                 }
             }
             ReportPeriod.Monthly -> {
-                entries
-                    .groupBy { DateUtils.monthOf(it.dateKey) }
-                    .toSortedMap(compareByDescending { it })
-                    .entries
+                val dailyByMonth = entries.groupBy { DateUtils.monthOf(it.dateKey) }
+                val withDaily = entries
+                    .map { DateUtils.monthOf(it.dateKey) to it.consumerId }
+                    .toSet()
+                val extraByMonth = monthlyReports
+                    .filter { (it.monthKey to it.consumerId) !in withDaily }
+                    .groupBy { it.monthKey }
+                (dailyByMonth.keys + extraByMonth.keys)
+                    .sortedDescending()
                     .take(12)
-                    .map { (mk, list) ->
+                    .map { mk ->
+                        val list = dailyByMonth[mk].orEmpty()
                         BreakdownRow(
                             label = DfDate.monthYearFull(mk),
                             morning = list.filter { it.session == "M" }.sumOf { it.litres },
                             evening = list.filter { it.session == "E" }.sumOf { it.litres },
+                            extra = extraByMonth[mk].orEmpty().sumOf { it.litres },
                         )
                     }
             }
@@ -247,14 +273,28 @@ fun ReportsScreen(viewModel: MainViewModel) {
 
     fun exportRows() = consumers.mapNotNull { consumer ->
         val list = periodEntries.filter { it.consumerId == consumer.id }
-        if (list.isEmpty()) null else listOf(
-            consumer.memberCode,
-            consumer.name,
-            String.format(Locale.US, "%.1f", list.filter { it.session == "M" }.sumOf { it.litres }),
-            String.format(Locale.US, "%.1f", list.filter { it.session == "E" }.sumOf { it.litres }),
-            String.format(Locale.US, "%.1f", list.sumOf { it.litres }),
-            String.format(Locale.US, "%.0f", list.sumOf { it.amount }),
-        )
+        if (list.isNotEmpty()) {
+            listOf(
+                consumer.memberCode,
+                consumer.name,
+                String.format(Locale.US, "%.1f", list.filter { it.session == "M" }.sumOf { it.litres }),
+                String.format(Locale.US, "%.1f", list.filter { it.session == "E" }.sumOf { it.litres }),
+                String.format(Locale.US, "%.1f", list.sumOf { it.litres }),
+                String.format(Locale.US, "%.0f", list.sumOf { it.amount }),
+            )
+        } else if (period == ReportPeriod.Monthly) {
+            // Daily missing → monthly data is used for this member.
+            monthlyFallback.find { it.consumerId == consumer.id }?.let { mr ->
+                listOf(
+                    consumer.memberCode,
+                    consumer.name,
+                    "-",
+                    "-",
+                    String.format(Locale.US, "%.1f", mr.litres),
+                    String.format(Locale.US, "%.0f", mr.amount),
+                )
+            }
+        } else null
     }
 
     Column(
@@ -424,6 +464,37 @@ fun ReportsScreen(viewModel: MainViewModel) {
                             .weight(1f)
                             .fillMaxHeight(),
                     )
+                }
+            }
+
+            // Monthly data note — shown only when monthly report data filled missing daily entries.
+            if (period == ReportPeriod.Monthly && monthlyFallback.isNotEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = DfSecondaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarToday,
+                                contentDescription = null,
+                                tint = DfPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = L(
+                                    "Monthly data used for ${monthlyFallback.size} member(s) with no daily entries. Daily entries take priority when both exist.",
+                                    "தினசரி பதிவு இல்லாத ${monthlyFallback.size} உறுப்பினர்களுக்கு மாதாந்திர தரவு பயன்படுத்தப்பட்டது. இரண்டும் இருக்கும்போது தினசரி பதிவே முன்னுரிமை.",
+                                ),
+                                style = DfText.LabelSm.copy(color = DfOnSurface),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -748,6 +819,15 @@ fun ReportsScreen(viewModel: MainViewModel) {
                                             "${String.format(Locale.US, "%.1f L", list.sumOf { it.litres })}, " +
                                             "₹${String.format(Locale.US, "%.0f", list.sumOf { it.amount })}"
                                     )
+                                } else {
+                                    val mr = monthlyFallback.find { it.consumerId == c.id }
+                                    if (mr != null) {
+                                        appendLine(
+                                            "${c.memberCode} ${c.name}: " +
+                                                "${String.format(Locale.US, "%.1f L", mr.litres)}, " +
+                                                "₹${String.format(Locale.US, "%.0f", mr.amount)} (monthly)"
+                                        )
+                                    }
                                 }
                             }
                         }

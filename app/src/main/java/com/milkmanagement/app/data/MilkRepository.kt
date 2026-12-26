@@ -9,6 +9,7 @@ class MilkRepository(private val db: AppDatabase) {
     private val paymentDao = db.paymentDao()
     private val customFormatDao = db.customFormatDao()
     private val generatedDocumentDao = db.generatedDocumentDao()
+    private val monthlyReportDao = db.monthlyReportDao()
 
     val consumers: Flow<List<Consumer>> = consumerDao.observeAll()
     val entries: Flow<List<MilkEntry>> = milkDao.observeAll()
@@ -16,6 +17,15 @@ class MilkRepository(private val db: AppDatabase) {
     val customFormats: Flow<List<CustomFormat>> = customFormatDao.observeAll()
     val generatedDocuments: Flow<List<GeneratedDocument>> = generatedDocumentDao.observeAll()
     val generatedDocumentMeta: Flow<List<DocumentMeta>> = generatedDocumentDao.observeMeta()
+    val monthlyReports: Flow<List<MonthlyReport>> = monthlyReportDao.observeAll()
+
+    /** Saves (or replaces) a member's monthly totals for one month. */
+    suspend fun saveMonthlyReport(report: MonthlyReport) = monthlyReportDao.upsert(report)
+
+    suspend fun deleteMonthlyReport(consumerId: Long, monthKey: Long) =
+        monthlyReportDao.deleteFor(consumerId, monthKey)
+
+    suspend fun getAllMonthlyReports(): List<MonthlyReport> = monthlyReportDao.getAll()
 
     suspend fun saveCustomFormat(format: CustomFormat) = customFormatDao.upsert(format)
 

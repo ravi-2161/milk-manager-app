@@ -13,6 +13,7 @@ data class BackupResult(
     val payments: Int = 0,
     val customFormats: Int = 0,
     val documents: Int = 0,
+    val monthlyReports: Int = 0,
 )
 
 /**
@@ -108,12 +109,14 @@ class FirebaseSync(
         val paymentDao = db.paymentDao()
         val formatDao = db.customFormatDao()
         val documentDao = db.generatedDocumentDao()
+        val monthlyReportDao = db.monthlyReportDao()
 
         val consumers = consumerDao.getAll()
         val entries = entryDao.getAll()
         val payments = paymentDao.getAll()
         val customFormats = formatDao.getAll()
         val documents = documentDao.getAll()
+        val monthlyReports = monthlyReportDao.getAll()
         val codes = consumers.associateBy { it.id }
 
         writeItems(
@@ -208,12 +211,29 @@ class FirebaseSync(
                 )
             },
         )
+        writeItems(
+            "monthly_reports",
+            monthlyReports.mapNotNull { r ->
+                val code = codes[r.consumerId]?.memberCode ?: return@mapNotNull null
+                val key = safeKey("${code}_${r.monthKey}")
+                key to mapOf(
+                    "cloudId" to key,
+                    "consumerCode" to code,
+                    "localConsumerId" to r.consumerId,
+                    "monthKey" to r.monthKey,
+                    "litres" to r.litres,
+                    "amount" to r.amount,
+                    "updatedAt" to r.updatedAt,
+                )
+            },
+        )
         return BackupResult(
             consumers = consumers.size,
             entries = entries.size,
             payments = payments.size,
             customFormats = customFormats.size,
             documents = uploadableDocs.size,
+            monthlyReports = monthlyReports.size,
         )
     }
 
@@ -227,12 +247,14 @@ class FirebaseSync(
         val paymentDao = db.paymentDao()
         val formatDao = db.customFormatDao()
         val documentDao = db.generatedDocumentDao()
+        val monthlyReportDao = db.monthlyReportDao()
 
         var consumers = 0
         var entries = 0
         var payments = 0
         var customFormats = 0
         var documents = 0
+        var monthlyReports = 0
 
         val localIdsByCode = HashMap<String, Long>()
         val codeByLegacyId = HashMap<Long, String>()
@@ -351,6 +373,27 @@ class FirebaseSync(
             entries++
         }
 
+        // 3b. Monthly reports — unique on consumerId + monthKey makes retries idempotent.
+        for (doc in readItems("monthly_reports")) {
+            val code = doc.getString("consumerCode")
+                ?: doc.getLong("localConsumerId")?.let { codeByLegacyId[it] }
+                ?: continue
+            val consumerId = localIdsByCode[code] ?: continue
+            val monthKey = longNum(doc, "monthKey", 0L)
+            if (monthKey <= 0L) continue
+            monthlyReportDao.upsert(
+                MonthlyReport(
+                    id = 0,
+                    consumerId = consumerId,
+                    monthKey = monthKey,
+                    litres = num(doc, "litres"),
+                    amount = num(doc, "amount"),
+                    updatedAt = longNum(doc, "updatedAt", System.currentTimeMillis()),
+                )
+            )
+            monthlyReports++
+        }
+
         // 4. Payments — skip exact duplicates so repeated retrieval never doubles entries.
         val existingPayments = paymentDao.getAll()
         for (doc in readItems("payments")) {
@@ -379,6 +422,6 @@ class FirebaseSync(
             payments++
         }
 
-        return BackupResult(consumers, entries, payments, customFormats, documents)
+        return BackupResult(consumers, entries, payments, customFormats, documents, monthlyReports)
     }
 }

@@ -87,6 +87,27 @@ interface CustomFormatDao {
 }
 
 @Dao
+interface MonthlyReportDao {
+    @Query("SELECT * FROM monthly_reports ORDER BY monthKey DESC, consumerId")
+    fun observeAll(): Flow<List<MonthlyReport>>
+
+    @Query("SELECT * FROM monthly_reports")
+    suspend fun getAll(): List<MonthlyReport>
+
+    @Query("SELECT * FROM monthly_reports WHERE monthKey = :monthKey")
+    suspend fun getForMonth(monthKey: Long): List<MonthlyReport>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(report: MonthlyReport): Long
+
+    @Query("DELETE FROM monthly_reports WHERE consumerId = :consumerId AND monthKey = :monthKey")
+    suspend fun deleteFor(consumerId: Long, monthKey: Long)
+
+    @Delete
+    suspend fun delete(report: MonthlyReport)
+}
+
+@Dao
 interface GeneratedDocumentDao {
     @Query("SELECT * FROM generated_documents ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<GeneratedDocument>>

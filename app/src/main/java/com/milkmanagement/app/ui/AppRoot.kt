@@ -2,6 +2,7 @@ package com.milkmanagement.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,12 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.milkmanagement.app.data.CenterManager
 import com.milkmanagement.app.ui.components.DairyBottomNav
 import com.milkmanagement.app.ui.components.LocalLanguage
+import kotlin.math.abs
 import com.milkmanagement.app.ui.screens.CenterLoginScreen
 import com.milkmanagement.app.ui.screens.ConsumersScreen
 import com.milkmanagement.app.ui.screens.DashboardScreen
@@ -134,6 +137,9 @@ private fun AppContent(viewModel: MainViewModel) {
         val onOpenStatement: (Long) -> Unit = remember(viewModel) { { id -> navigate("documents", id) } }
         val onBackToSettings: () -> Unit = remember(viewModel) { { navigate("settings") } }
 
+        // Section order for swipe navigation across the bottom dock routes.
+        val dockRoutes = remember { listOf("dashboard", "consumers", "documents", "reports", "settings") }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -145,7 +151,23 @@ private fun AppContent(viewModel: MainViewModel) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(DfSurface),
+                    .background(DfSurface)
+                    // Swipe left/right on the page content to move between dock sections.
+                    .pointerInput(route) {
+                        if (route !in dockRoutes) return@pointerInput
+                        var totalDrag = 0f
+                        var handled = false
+                        detectHorizontalDragGestures { _, dragAmount ->
+                            if (handled) return@detectHorizontalDragGestures
+                            totalDrag += dragAmount
+                            if (abs(totalDrag) > 72f) {
+                                handled = true
+                                val index = dockRoutes.indexOf(route)
+                                val next = if (totalDrag < 0f) index + 1 else index - 1
+                                if (next in dockRoutes.indices) navigate(dockRoutes[next])
+                            }
+                        }
+                    },
             ) {
                 when (route) {
                     "consumers" -> ConsumersScreen(

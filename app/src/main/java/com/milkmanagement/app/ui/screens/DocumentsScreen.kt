@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -151,68 +152,81 @@ private fun mimeFor(format: String): String = when (format) {
     else -> "application/pdf"
 }
 
-/** Optional member filter shared by every format dialog; "All Members" is the default. */
+/** Checkbox member filter shared by every format dialog; nothing ticked = all members. */
 @Composable
-private fun OptionalMemberSelector(
+private fun MemberMultiSelector(
     consumers: List<com.milkmanagement.app.data.Consumer>,
-    selectedId: Long,
-    onSelect: (Long) -> Unit,
+    selectedIds: Set<Long>,
+    onChange: (Set<Long>) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val chosen = consumers.firstOrNull { it.id == selectedId }
-    val label = chosen?.let { "${it.name} (${it.memberCode})" }
-        ?: L("All Members", "அனைத்து உறுப்பினர்கள்")
-    Text(
-        text = L("Select Member (optional)", "உறுப்பினரைத் தேர்ந்தெடு (விருப்பம்)"),
-        style = DfText.LabelSm,
-    )
-    Box {
+    val allChecked = selectedIds.isEmpty()
+    Column {
+        Text(
+            text = L("Select Members (tick to include)", "உறுப்பினர்களைத் தேர்ந்தெடு (சேர்க்க டிக் செய்)"),
+            style = DfText.LabelSm,
+        )
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 46.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(DfSurfaceLow)
-                .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
-                .clickable { expanded = true }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onChange(emptySet()) }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(label, style = DfText.BodyMd, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(
-                imageVector = Icons.Outlined.KeyboardArrowDown,
-                contentDescription = null,
-                tint = DfOnSurfaceVariant,
+            Checkbox(
+                checked = allChecked,
+                onCheckedChange = { onChange(emptySet()) },
+            )
+            Text(
+                text = L("All Members", "அனைத்து உறுப்பினர்கள்"),
+                style = DfText.BodyMd,
             )
         }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.background(DfSurfaceLowest),
+        Column(
+            modifier = Modifier
+                .heightIn(max = 220.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        L("All Members", "அனைத்து உறுப்பினர்கள்"),
-                        style = DfText.BodyMd,
-                    )
-                },
-                onClick = {
-                    onSelect(-1L)
-                    expanded = false
-                },
-            )
             consumers.forEach { member ->
-                DropdownMenuItem(
-                    text = { Text("${member.name} (${member.memberCode})", style = DfText.BodyMd) },
-                    onClick = {
-                        onSelect(member.id)
-                        expanded = false
-                    },
+                val checked = member.id in selectedIds
+                val toggle = {
+                    onChange(if (checked) selectedIds - member.id else selectedIds + member.id)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { toggle() }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { toggle() },
+                    )
+                    Text(
+                        text = "${member.name} (${member.memberCode})",
+                        style = DfText.BodyMd,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (consumers.isEmpty()) {
+                Text(
+                    text = L(
+                        "No members yet — add them in Settings.",
+                        "உறுப்பினர்கள் இல்லை — Settings-ல் சேர்க்கவும்.",
+                    ),
+                    style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
                 )
             }
         }
+        Text(
+            text = L("Nothing ticked = every member.", "ஒன்றும் டிக் இல்லை = அனைத்து உறுப்பினர்கள்."),
+            style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+        )
     }
 }
 
@@ -252,7 +266,10 @@ fun DocumentsScreen(
     var activeCustom by remember { mutableStateOf<CustomFormat?>(null) }
     var confirmDeleteCustom by remember { mutableStateOf<CustomFormat?>(null) }
     var noMemberWarning by remember { mutableStateOf(false) }
-    var selectedDialogMemberId by remember(initialMemberId) { mutableLongStateOf(initialMemberId) }
+    // Ticked member ids; empty set = every member (checkbox selector below).
+    var selectedDialogMemberIds by remember(initialMemberId) {
+        mutableStateOf(if (initialMemberId > 0L) setOf(initialMemberId) else emptySet<Long>())
+    }
 
     val currentMonthKey = DateUtils.monthOf(DateUtils.todayKey())
     val availableMonths = remember(entries, currentMonthKey) {
@@ -379,8 +396,8 @@ fun DocumentsScreen(
             "Secretary Name & Mobile No. $SECRETARY",
             periodLine,
         )
-        val scopedConsumers = if (selectedDialogMemberId > 0L) {
-            consumers.filter { it.id == selectedDialogMemberId }
+        val scopedConsumers = if (selectedDialogMemberIds.isNotEmpty()) {
+            consumers.filter { it.id in selectedDialogMemberIds }
         } else consumers
         val scopedIds = scopedConsumers.map { it.id }.toSet()
         val byConsumer = entries
@@ -448,17 +465,16 @@ fun DocumentsScreen(
             generateIncentiveSheet(fileFormat, printNow)
             return
         }
-        val member = consumers.firstOrNull { it.id == selectedDialogMemberId }
-            ?: consumers.firstOrNull { it.id == initialMemberId }
-        if (member == null) {
+        // Checkbox selection: ticked members only, nothing ticked = every member.
+        val members = if (selectedDialogMemberIds.isNotEmpty()) {
+            consumers.filter { it.id in selectedDialogMemberIds }
+        } else consumers
+        if (members.isEmpty()) {
             noMemberWarning = true
             return
         }
         noMemberWarning = false
         val monthLabel = rangeLabel
-        val memberMonthEntries = entries
-            .filter { it.consumerId == member.id && it.dateKey in effectiveFrom..effectiveTo }
-            .sortedByDescending { it.dateKey }
 
         val formatLabel: String
         val title: String
@@ -471,25 +487,51 @@ fun DocumentsScreen(
             BuiltInFormat.MonthlyStatement -> {
                 formatLabel = "Monthly Milk Statement"
                 title = formatLabel
-                detail = "$rangeFileTag - ${member.memberCode} ${member.name}"
+                detail = if (members.size == 1) {
+                    "$rangeFileTag - ${members[0].memberCode} ${members[0].name}"
+                } else {
+                    "$rangeFileTag - ${members.size} Members"
+                }
                 headers = listOf("Date", "Morning L", "Evening L", "Total L", "Amount")
-                val grouped = memberMonthEntries.groupBy { it.dateKey }.toSortedMap(compareByDescending { it })
-                rows = grouped.map { (dk, list) ->
-                    val m = list.filter { it.session == "M" }.sumOf { it.litres }
-                    val e = list.filter { it.session == "E" }.sumOf { it.litres }
-                    val amt = list.sumOf { it.amount }
-                    listOf(
-                        DfDate.shortDayMonth(dk),
-                        String.format(Locale.US, "%.1f", m),
-                        String.format(Locale.US, "%.1f", e),
-                        String.format(Locale.US, "%.1f", m + e),
-                        String.format(Locale.US, "%.0f", amt),
-                    )
-                }.ifEmpty { listOf(listOf(monthLabel, "0.0", "0.0", "0.0", "0")) }
+                val builder = mutableListOf<List<String>>()
+                members.forEach { member ->
+                    if (members.size > 1) {
+                        builder.add(listOf("${member.memberCode} ${member.name}", "", "", "", ""))
+                    }
+                    val memberMonthEntries = entries
+                        .filter { it.consumerId == member.id && it.dateKey in effectiveFrom..effectiveTo }
+                        .sortedByDescending { it.dateKey }
+                    val grouped = memberMonthEntries.groupBy { it.dateKey }
+                        .toSortedMap(compareByDescending { it })
+                    if (grouped.isEmpty()) {
+                        builder.add(listOf(monthLabel, "0.0", "0.0", "0.0", "0"))
+                    } else {
+                        grouped.forEach { (dk, list) ->
+                            val m = list.filter { it.session == "M" }.sumOf { it.litres }
+                            val e = list.filter { it.session == "E" }.sumOf { it.litres }
+                            val amt = list.sumOf { it.amount }
+                            builder.add(
+                                listOf(
+                                    DfDate.shortDayMonth(dk),
+                                    String.format(Locale.US, "%.1f", m),
+                                    String.format(Locale.US, "%.1f", e),
+                                    String.format(Locale.US, "%.1f", m + e),
+                                    String.format(Locale.US, "%.0f", amt),
+                                )
+                            )
+                        }
+                    }
+                }
+                rows = builder.ifEmpty { listOf(listOf(monthLabel, "0.0", "0.0", "0.0", "0")) }
             }
         }
 
-        val subtitle = "$CENTER_NAME · ${member.name} (${member.memberCode}) · $monthLabel"
+        val who = if (members.size == 1) {
+            "${members[0].name} (${members[0].memberCode})"
+        } else {
+            "${members.size} members"
+        }
+        val subtitle = "$CENTER_NAME · $who · $monthLabel"
         val fileStem = "$CENTER_NAME - $formatLabel - $detail"
         val fileName = DocumentLayout.identifiableFileName(
             CENTER_NAME, formatLabel, detail, extFor(fileFormat),
@@ -507,12 +549,12 @@ fun DocumentsScreen(
         saveGeneratedDoc(
             file = file,
             fileName = fileName,
-            title = "$formatLabel - ${member.name}",
+            title = "$formatLabel - $who",
             formatKey = template.name,
             formatLabel = formatLabel,
             fileFormat = fileFormat,
             mime = mimeFor(fileFormat),
-            banner = "$formatLabel for ${member.name} (${member.memberCode}) saved to database and ready for Google Drive.",
+            banner = "$formatLabel for $who saved to database and ready for Google Drive.",
             printNow = printNow,
         )
     }
@@ -527,8 +569,15 @@ fun DocumentsScreen(
             .filter { it.isNotBlank() }
             .map { line -> line.split("|", ",").map { cell -> cell.trim() } }
         val displayTitle = titleInput.trim().ifBlank { custom.name }
-        val chosenMember = consumers.firstOrNull { it.id == selectedDialogMemberId }
-        val detail = if (chosenMember != null) "$displayTitle - ${chosenMember.memberCode} ${chosenMember.name}" else displayTitle
+        val chosenMembers = if (selectedDialogMemberIds.isNotEmpty()) {
+            consumers.filter { it.id in selectedDialogMemberIds }
+        } else emptyList()
+        val detail = when {
+            chosenMembers.isEmpty() -> displayTitle
+            chosenMembers.size == 1 ->
+                "$displayTitle - ${chosenMembers[0].memberCode} ${chosenMembers[0].name}"
+            else -> "$displayTitle - ${chosenMembers.size} Members"
+        }
         val fileStem = "$CENTER_NAME - $formatLabel - $detail"
         val fileName = DocumentLayout.identifiableFileName(
             CENTER_NAME, formatLabel, detail, extFor(fileFormat),
@@ -543,7 +592,9 @@ fun DocumentsScreen(
             subtitle = "$CENTER_NAME · User-defined format (no automatic calculation)",
             headerLines = listOfNotNull(
                 custom.notes.trim().takeIf { it.isNotBlank() },
-                chosenMember?.let { "Member: ${it.name} (${it.memberCode})" },
+                chosenMembers.takeIf { it.isNotEmpty() }
+                    ?.joinToString(", ") { "${it.name} (${it.memberCode})" }
+                    ?.let { "Members: $it" },
             ),
             headers = effectiveHeaders,
             rows = parsedRows,
@@ -665,7 +716,7 @@ fun DocumentsScreen(
                             "$CENTER_NAME · 9 நிரல்கள் · கணக்கு உரிமையாளர் பெயர்",
                         ),
                         onGenerate = {
-                            selectedDialogMemberId = -1L
+                            selectedDialogMemberIds = emptySet()
                             activeBuiltIn = BuiltInFormat.IncentiveSheet
                         },
                     )
@@ -678,7 +729,7 @@ fun DocumentsScreen(
                         onGenerate = {
                             if (consumers.isEmpty()) noMemberWarning = true
                             else {
-                                selectedDialogMemberId = consumers.first().id
+                                selectedDialogMemberIds = setOf(consumers.first().id)
                                 activeBuiltIn = BuiltInFormat.MonthlyStatement
                             }
                         },
@@ -1104,10 +1155,10 @@ fun DocumentsScreen(
                             style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
                         )
                     }
-                    OptionalMemberSelector(
+                    MemberMultiSelector(
                         consumers = consumers,
-                        selectedId = selectedDialogMemberId,
-                        onSelect = { selectedDialogMemberId = it },
+                        selectedIds = selectedDialogMemberIds,
+                        onChange = { selectedDialogMemberIds = it },
                     )
                     if (noMemberWarning) {
                         Text(
@@ -1159,10 +1210,10 @@ fun DocumentsScreen(
                         ),
                         style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
                     )
-                    OptionalMemberSelector(
+                    MemberMultiSelector(
                         consumers = consumers,
-                        selectedId = selectedDialogMemberId,
-                        onSelect = { selectedDialogMemberId = it },
+                        selectedIds = selectedDialogMemberIds,
+                        onChange = { selectedDialogMemberIds = it },
                     )
                     OutlinedTextField(
                         value = customTitle,

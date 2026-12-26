@@ -17,6 +17,7 @@ import com.milkmanagement.app.data.CsvImport
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.MilkEntry
 import com.milkmanagement.app.data.MilkRepository
+import com.milkmanagement.app.data.MonthlyReport
 import com.milkmanagement.app.data.Payment
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +66,9 @@ class MainViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
     val generatedDocuments: StateFlow<List<DocumentMeta>> = repository.generatedDocumentMeta.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
+    )
+    val monthlyReports: StateFlow<List<MonthlyReport>> = repository.monthlyReports.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList()
     )
 
@@ -160,6 +164,28 @@ class MainViewModel(
     fun deleteEntry(entry: MilkEntry) = viewModelScope.launch {
         repository.deleteEntry(entry)
         say("Entry deleted.", "பதிவு நீக்கப்பட்டது.")
+    }
+
+    /** Saves a member's monthly totals (litres + amount) for one month. */
+    fun saveMonthlyReport(consumerId: Long, monthKey: Long, litres: Double, amount: Double) =
+        viewModelScope.launch {
+            try {
+                repository.saveMonthlyReport(
+                    MonthlyReport(
+                        consumerId = consumerId,
+                        monthKey = monthKey,
+                        litres = litres,
+                        amount = amount,
+                    )
+                )
+                say("Monthly report saved.", "மாதாந்திர அறிக்கை சேமிக்கப்பட்டது.")
+            } catch (e: Exception) {
+                say("Could not save monthly report.", "மாதாந்திர அறிக்கையைச் சேமிக்க முடியவில்லை.")
+            }
+        }
+
+    fun deleteMonthlyReport(consumerId: Long, monthKey: Long) = viewModelScope.launch {
+        repository.deleteMonthlyReport(consumerId, monthKey)
     }
 
     fun addPayment(consumerId: Long, amount: Double, note: String) = viewModelScope.launch {

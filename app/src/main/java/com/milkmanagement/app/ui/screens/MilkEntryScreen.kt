@@ -8,9 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,18 +25,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,14 +66,20 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.milkmanagement.app.data.DateUtils
+import com.milkmanagement.app.data.MonthlyReport
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.DairyCard
 import com.milkmanagement.app.ui.components.DairyDatePickerField
 import com.milkmanagement.app.ui.components.DairyHeader
+import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.OutlinedDairyButton
 import com.milkmanagement.app.ui.components.PillStyle
@@ -82,6 +99,7 @@ import com.milkmanagement.app.ui.theme.DfSurfaceLow
 import com.milkmanagement.app.ui.theme.DfSurfaceLowest
 import com.milkmanagement.app.ui.theme.DfText
 import java.io.File
+import java.util.Locale
 
 @Composable
 fun MilkEntryScreen(
@@ -106,6 +124,8 @@ fun MilkEntryScreen(
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var ocrRunning by remember { mutableStateOf(false) }
     var ocrError by remember { mutableStateOf<String?>(null) }
+    // 0 = Daily Entry (photo → verify → save), 1 = Monthly Report (no session choice).
+    var entryTab by remember { mutableStateOf(0) }
 
     val takePicture = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
@@ -154,13 +174,41 @@ fun MilkEntryScreen(
             title = L("Milk Entry", "பால் பதிவு"),
             onBack = onBack,
             trailing = {
-                StatusPill(
-                    text = L("Step 1 of 2", "படி 1 / 2"),
-                    style = PillStyle.Mint,
-                )
+                if (entryTab == 0) {
+                    StatusPill(
+                        text = L("Step 1 of 2", "படி 1 / 2"),
+                        style = PillStyle.Mint,
+                    )
+                }
             },
         )
 
+        // Daily Entry / Monthly Report section switch.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SessionToggleButton(
+                label = L("Daily Entry", "தினசரி பதிவு"),
+                icon = Icons.Outlined.ReceiptLong,
+                selected = entryTab == 0,
+                onClick = { entryTab = 0 },
+                modifier = Modifier.weight(1f),
+            )
+            SessionToggleButton(
+                label = L("Monthly Report", "மாதாந்திர அறிக்கை"),
+                icon = Icons.Outlined.CalendarMonth,
+                selected = entryTab == 1,
+                onClick = { entryTab = 1 },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (entryTab == 1) {
+            MonthlyReportSection(viewModel = viewModel)
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -425,6 +473,332 @@ fun MilkEntryScreen(
             )
 
             Spacer(Modifier.height(8.dp))
+        }
+        }
+    }
+}
+
+/** Formats a double for the monthly inputs: "12.5", "500", "0". */
+private fun numText(value: Double): String {
+    val text = String.format(Locale.US, "%.2f", value)
+    return text.trimEnd('0').trimEnd('.').ifBlank { "0" }
+}
+
+/**
+ * Monthly Report section — per-member month totals only.
+ * No morning/evening session here; reports use daily entries first and this
+ * data only where daily entries are missing.
+ */
+@Composable
+private fun MonthlyReportSection(viewModel: MainViewModel) {
+    val consumers by viewModel.consumers.collectAsStateWithLifecycle()
+    val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val monthlyReports by viewModel.monthlyReports.collectAsStateWithLifecycle()
+
+    val currentMonthKey = DateUtils.monthOf(DateUtils.todayKey())
+    val availableMonths = remember(entries, monthlyReports, currentMonthKey) {
+        (entries.map { DateUtils.monthOf(it.dateKey) } +
+            monthlyReports.map { it.monthKey } +
+            currentMonthKey)
+            .distinct()
+            .sortedDescending()
+    }
+    var monthKey by remember { mutableLongStateOf(currentMonthKey) }
+    var monthDropdownOpen by remember { mutableStateOf(false) }
+
+    val reportsForMonth = remember(monthlyReports, monthKey) {
+        monthlyReports.filter { it.monthKey == monthKey }.associateBy { it.consumerId }
+    }
+    val activeMembers = remember(consumers) { consumers.filter { it.active } }
+    val totalLitres = reportsForMonth.values.sumOf { it.litres }
+    val totalAmount = reportsForMonth.values.sumOf { it.amount }
+    val membersWithDaily = remember(entries, monthKey) {
+        entries.filter { DateUtils.monthOf(it.dateKey) == monthKey }
+            .map { it.consumerId }
+            .toSet()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        DairyCard(contentPadding = 16.dp) {
+            Text(text = L("Report Month", "அறிக்கை மாதம்"), style = DfText.LabelLg)
+            Spacer(Modifier.height(6.dp))
+            Box {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DfSurfaceLow)
+                        .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
+                        .clickable { monthDropdownOpen = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = DfDate.monthYearFull(monthKey),
+                        style = DfText.BodyMd,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = DfOnSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = monthDropdownOpen,
+                    onDismissRequest = { monthDropdownOpen = false },
+                    modifier = Modifier.background(DfSurfaceLowest),
+                ) {
+                    availableMonths.forEach { key ->
+                        DropdownMenuItem(
+                            text = { Text(DfDate.monthYearFull(key), style = DfText.BodyMd) },
+                            onClick = {
+                                monthKey = key
+                                monthDropdownOpen = false
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MonthlyTotalTile(
+                    label = L("Saved Litres", "சேமித்த லிட்டர்"),
+                    value = String.format(Locale.US, "%.1f L", totalLitres),
+                    modifier = Modifier.weight(1f),
+                )
+                MonthlyTotalTile(
+                    label = L("Saved Amount", "சேமித்த தொகை"),
+                    value = String.format(Locale.US, "₹%.0f", totalAmount),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = L(
+                    "Enter each member's month total — no morning/evening session here. Reports use daily entries first; monthly data is used only when daily entries are missing.",
+                    "ஒவ்வொரு உறுப்பினரின் மாத மொத்தத்தை உள்ளிடவும் — இங்கு காலை/மாலை நேரம் இல்லை. அறிக்கைகள் முதலில் தினசரி பதிவைப் பயன்படுத்தும்; தினசரி பதிவு இல்லாதபோது மாதாந்திர தரவு பயன்படும்.",
+                ),
+                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+            )
+        }
+
+        if (activeMembers.isEmpty()) {
+            Text(
+                text = L(
+                    "No members yet — add them in Settings.",
+                    "உறுப்பினர்கள் இல்லை — Settings-ல் சேர்க்கவும்.",
+                ),
+                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 24.dp),
+            )
+        }
+
+        activeMembers.forEach { member ->
+            MonthlyMemberCard(
+                memberName = member.name,
+                memberCode = member.memberCode,
+                existing = reportsForMonth[member.id],
+                hasDaily = member.id in membersWithDaily,
+                onSave = { litres, amount ->
+                    viewModel.saveMonthlyReport(member.id, monthKey, litres, amount)
+                },
+                onClear = { viewModel.deleteMonthlyReport(member.id, monthKey) },
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun MonthlyTotalTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = DfSurfaceLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = DfText.TitleMd.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyMemberCard(
+    memberName: String,
+    memberCode: String,
+    existing: MonthlyReport?,
+    hasDaily: Boolean,
+    onSave: (Double, Double) -> Unit,
+    onClear: () -> Unit,
+) {
+    var litresText by remember(existing) {
+        mutableStateOf(existing?.let { numText(it.litres) } ?: "")
+    }
+    var amountText by remember(existing) {
+        mutableStateOf(existing?.let { numText(it.amount) } ?: "")
+    }
+    var savedTick by remember(existing) { mutableStateOf(existing != null) }
+
+    DairyCard(contentPadding = 14.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = memberName,
+                    style = DfText.TitleMd,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                val dailyExistsText = L("daily entries exist", "தினசரி பதிவு உள்ளது")
+                val sub = if (hasDaily) "$memberCode · $dailyExistsText" else memberCode
+                Text(
+                    text = sub,
+                    style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (savedTick && existing != null) {
+                StatusPill(
+                    text = L("Saved", "சேமிக்கப்பட்டது"),
+                    style = PillStyle.Success,
+                    icon = Icons.Outlined.CheckCircle,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = litresText,
+                onValueChange = {
+                    litresText = it
+                    savedTick = false
+                },
+                label = { Text(L("Litres", "லிட்டர்")) },
+                placeholder = { Text("0.0") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DfPrimary,
+                    unfocusedBorderColor = DfOutlineVariant,
+                    focusedContainerColor = DfSurfaceLow,
+                    unfocusedContainerColor = DfSurfaceLow,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = {
+                    amountText = it
+                    savedTick = false
+                },
+                label = { Text(L("Amount ₹", "தொகை ₹")) },
+                placeholder = { Text("0") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DfPrimary,
+                    unfocusedBorderColor = DfOutlineVariant,
+                    focusedContainerColor = DfSurfaceLow,
+                    unfocusedContainerColor = DfSurfaceLow,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = {
+                    val litres = litresText.trim().replace(',', '.').toDoubleOrNull()
+                    val amount = amountText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                    if (litres != null && litres >= 0.0) {
+                        onSave(litres, amount)
+                        savedTick = true
+                    }
+                },
+                enabled = litresText.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DfPrimary,
+                    contentColor = DfOnPrimary,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = L("Save Monthly Data", "மாதாந்திர தரவைச் சேமி"),
+                    style = DfText.LabelLg.copy(color = DfOnPrimary),
+                    maxLines = 1,
+                )
+            }
+            if (existing != null) {
+                TextButton(onClick = {
+                    onClear()
+                    litresText = ""
+                    amountText = ""
+                    savedTick = false
+                }) {
+                    Text(
+                        text = L("Clear", "நீக்கு"),
+                        style = DfText.LabelSm.copy(color = DfError),
+                    )
+                }
+            }
         }
     }
 }
