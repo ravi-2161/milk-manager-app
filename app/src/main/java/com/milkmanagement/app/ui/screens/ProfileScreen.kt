@@ -837,9 +837,10 @@ fun ProfileScreen(
         ConsumerFormDialog(
             initial = consumer,
             onDismiss = { showEdit = false },
-            onSave = { name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
+            onSave = { memberCode, name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
                 viewModel.updateConsumer(
                     consumer.copy(
+                        memberCode = memberCode.ifBlank { consumer.memberCode },
                         name = name,
                         phone = phone,
                         address = address,

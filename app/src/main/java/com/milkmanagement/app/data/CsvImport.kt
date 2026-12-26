@@ -43,7 +43,10 @@ object CsvImport {
 
     private fun isHeader(fields: List<String>): Boolean {
         val joined = fields.joinToString(" ").lowercase()
-        return joined.contains("name") && (joined.contains("member") || joined.contains("id") || joined.contains("phone") || fields.size >= 2)
+        val hasName = joined.contains("name") || joined.contains("பெயர்")
+        return hasName &&
+            (joined.contains("member") || joined.contains("id") ||
+                joined.contains("phone") || joined.contains("எண்") || fields.size >= 2)
     }
 
     fun parse(text: String): List<MemberRow> {
@@ -64,7 +67,31 @@ object CsvImport {
         val ownerExclude = listOf(
             "holder", "owner", "account name", "உரிமையாளர்", "கணக்கு பெயர்", "பெயர்",
         )
-        val codeCol = column("member id", "member code", "code", "id", exclude = ownerExclude)
+        // Member-number column: accept the usual spellings (Member ID / Member No /
+        // Member Code / S.No-style "id" and "code" headers) but never name, phone,
+        // account or rate columns. Falls back to null (auto-generate) rather than
+        // blindly grabbing column 0, which is often S.No or the name column.
+        val codeCol: Int? = if (header == null) {
+            null
+        } else {
+            val excluded = ownerExclude + listOf(
+                "phone", "mobile", "தொலைபேசி", "rate", "price", "விலை",
+                "account", "கணக்கு", "ifsc", "name", "பெயர்", "address", "முகவரி",
+            )
+            fun usable(h: String): Boolean = excluded.none { h.contains(it) }
+            val preferred = listOf(
+                "member id", "member no", "member #", "member code", "member sl",
+                "memberid", "memberno", "membercode", "உறுப்பினர் எண்", "மெம்பர் எண்",
+            )
+            header.indexOfFirst { h -> usable(h) && (preferred.any { h.contains(it) } || h == "member") }
+                .takeIf { it >= 0 }
+                ?: header.indexOfFirst { h ->
+                    usable(h) &&
+                        (h == "id" || h == "code" ||
+                            h.endsWith(" id") || h.endsWith(" code") ||
+                            h.startsWith("id ") || h.startsWith("code "))
+                }.takeIf { it >= 0 }
+        }
         val nameCol = column(
             "name", "பெயர்",
             exclude = (ownerExclude + listOf("bank", "account", "வங்கி", "கணக்கு"))
@@ -90,7 +117,11 @@ object CsvImport {
             val name = if (nameCol != null) value(nameCol) else fields.getOrElse(1) { "" }
             if (name.isBlank()) return@mapNotNull null
             MemberRow(
-                memberCode = (if (codeCol != null) value(codeCol) else fields.getOrElse(0) { "" }).ifBlank { null },
+                memberCode = when {
+                    codeCol != null -> value(codeCol)
+                    header == null -> fields.getOrElse(0) { "" }
+                    else -> ""
+                }.ifBlank { null },
                 name = name,
                 phone = if (phoneCol != null) value(phoneCol) else fields.getOrElse(2) { "" },
                 address = if (addressCol != null) value(addressCol) else fields.getOrElse(3) { "" },

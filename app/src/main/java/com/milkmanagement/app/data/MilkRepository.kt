@@ -53,14 +53,22 @@ class MilkRepository(private val db: AppDatabase) {
         accountNo: String,
         ifsc: String,
         rate: Double,
+        memberCode: String? = null,
     ): Long {
-        val maxCode = consumerDao.allCodes()
-            .mapNotNull { it.removePrefix("M").toIntOrNull() }
-            .maxOrNull() ?: 0
-        val memberCode = String.format(Locale.US, "M%03d", maxCode + 1)
+        val existingCodes = consumerDao.allCodes()
+        val supplied = memberCode?.trim()?.takeIf { it.isNotBlank() }
+        if (supplied != null && existingCodes.any { it.equals(supplied, ignoreCase = true) }) {
+            throw IllegalStateException("duplicate_code")
+        }
+        val code = supplied ?: run {
+            val maxCode = existingCodes
+                .mapNotNull { it.removePrefix("M").toIntOrNull() }
+                .maxOrNull() ?: 0
+            String.format(Locale.US, "M%03d", maxCode + 1)
+        }
         return consumerDao.insert(
             Consumer(
-                memberCode = memberCode,
+                memberCode = code,
                 name = name,
                 phone = phone,
                 address = address,

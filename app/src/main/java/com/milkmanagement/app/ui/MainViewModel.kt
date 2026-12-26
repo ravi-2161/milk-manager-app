@@ -110,12 +110,23 @@ class MainViewModel(
         accountNo: String,
         ifsc: String,
         rate: Double,
+        memberCode: String? = null,
     ) = viewModelScope.launch {
         try {
-            repository.addConsumer(name, phone, address, bankName, branchName, accountHolder, accountNo, ifsc, rate)
+            repository.addConsumer(
+                name, phone, address, bankName, branchName,
+                accountHolder, accountNo, ifsc, rate, memberCode,
+            )
             say("Member added.", "உறுப்பினர் சேர்க்கப்பட்டார்.")
         } catch (e: Exception) {
-            say("Could not add member.", "உறுப்பினரைச் சேர்க்க முடியவில்லை.")
+            if (e is IllegalStateException && e.message == "duplicate_code") {
+                say(
+                    "That member number already exists.",
+                    "அந்த உறுப்பினர் எண் ஏற்கனவே உள்ளது.",
+                )
+            } else {
+                say("Could not add member.", "உறுப்பினரைச் சேர்க்க முடியவில்லை.")
+            }
         }
     }
 

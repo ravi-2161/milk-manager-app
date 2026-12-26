@@ -2,6 +2,7 @@ package com.milkmanagement.app.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.FileProvider
 import com.milkmanagement.app.data.CustomFormat
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.DocumentMeta
@@ -151,6 +153,19 @@ private fun mimeFor(format: String): String = when (format) {
     "XLSX" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     else -> "application/pdf"
 }
+
+/** A generated file waiting on the preview dialog before it is stored. */
+private data class PendingDocSave(
+    val file: File,
+    val fileName: String,
+    val title: String,
+    val formatKey: String,
+    val formatLabel: String,
+    val fileFormat: String,
+    val mime: String,
+    val banner: String,
+    val printNow: Boolean,
+)
 
 /** Checkbox member filter shared by every format dialog; nothing ticked = all members. */
 @Composable
@@ -252,6 +267,8 @@ fun DocumentsScreen(
     var generatedBannerText by remember { mutableStateOf<String?>(null) }
     var lastGeneratedDoc by remember { mutableStateOf<DocumentMeta?>(null) }
     var viewingDoc by remember { mutableStateOf<DocumentMeta?>(null) }
+    // Preview gate: generated files are shown here (title editable) before any save.
+    var pendingDoc by remember { mutableStateOf<PendingDocSave?>(null) }
 
     /** Loads one document's bytes on a background thread only when an action needs the file. */
     fun useDocument(meta: DocumentMeta, action: (File, GeneratedDocument) -> Unit) {
@@ -344,6 +361,7 @@ fun DocumentsScreen(
         }
     }
 
+    /** Preview step: nothing is stored yet — the user confirms (and may edit the title) first. */
     fun saveGeneratedDoc(
         file: File,
         fileName: String,
@@ -355,15 +373,35 @@ fun DocumentsScreen(
         banner: String,
         printNow: Boolean = false,
     ) {
+        // Close any open generate sheet so only the preview dialog is shown.
+        activeBuiltIn = null
+        activeCustom = null
+        pendingDoc = PendingDocSave(
+            file = file,
+            fileName = fileName,
+            title = title,
+            formatKey = formatKey,
+            formatLabel = formatLabel,
+            fileFormat = fileFormat,
+            mime = mime,
+            banner = banner,
+            printNow = printNow,
+        )
+    }
+
+    /** Stores the confirmed document, prints it when asked, then auto-opens the Drive share sheet. */
+    fun commitPendingDoc(pending: PendingDocSave, editedTitle: String) {
+        val title = editedTitle.trim().ifBlank { pending.title }
+        val file = pending.file
         scope.launch {
             val record = withContext(Dispatchers.IO) {
                 val saved = GeneratedDocument(
                     title = title,
-                    fileName = file.name.ifBlank { fileName },
-                    formatKey = formatKey,
-                    formatLabel = formatLabel,
-                    fileFormat = fileFormat,
-                    mimeType = mime,
+                    fileName = file.name.ifBlank { pending.fileName },
+                    formatKey = pending.formatKey,
+                    formatLabel = pending.formatLabel,
+                    fileFormat = pending.fileFormat,
+                    mimeType = pending.mime,
                     fileBytes = file.readBytes(),
                 )
                 viewModel.saveGeneratedDocument(saved)
@@ -371,11 +409,16 @@ fun DocumentsScreen(
             }
             withContext(Dispatchers.Main) {
                 lastGeneratedDoc = record.meta()
-                generatedBannerText = banner
+                generatedBannerText = pending.banner
                 activeBuiltIn = null
                 activeCustom = null
-                if (printNow && fileFormat == "PDF") {
+                if (pending.printNow && pending.fileFormat == "PDF") {
                     DocumentGenerator.printPdf(context, file, title)
+                } else {
+                    // Auto Drive save: hand the fresh file straight to the share sheet.
+                    DocumentLayout.saveToDrive(
+                        context, file, file.name.ifBlank { pending.fileName }, pending.mime,
+                    )
                 }
             }
         }
@@ -1279,6 +1322,114 @@ fun DocumentsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmDeleteCustom = null }) {
+                    Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
+                }
+            },
+        )
+    }
+
+    // -------------------------------------------------- Preview before save
+    pendingDoc?.let { pending ->
+        var titleInput by remember(pending) { mutableStateOf(pending.title) }
+        AlertDialog(
+            onDismissRequest = { pendingDoc = null },
+            containerColor = DfSurfaceLowest,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(
+                    L("Preview & save", "முன்னோட்டம் & சேமி"),
+                    style = DfText.HeadlineMd,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        label = { Text(L("Document title", "ஆவணத் தலைப்பு")) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DfPrimary,
+                            unfocusedBorderColor = DfOutlineVariant,
+                            focusedContainerColor = DfSurfaceLowest,
+                            unfocusedContainerColor = DfSurfaceLowest,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = pending.fileName,
+                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                    Text(
+                        text = "${pending.formatLabel} · ${pending.fileFormat}",
+                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                    Surface(
+                        onClick = {
+                            runCatching {
+                                val uri = FileProvider.getUriForFile(
+                                    context, "${context.packageName}.fileprovider", pending.file,
+                                )
+                                val view = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, pending.mime)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(view, null))
+                            }.onFailure {
+                                DocumentGenerator.shareFile(context, pending.file, pending.mime)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = DfSurfaceLow,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Visibility,
+                                contentDescription = null,
+                                tint = DfPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = L("Open & view", "திற & பார்"),
+                                style = DfText.LabelLg.copy(color = DfPrimary),
+                            )
+                        }
+                    }
+                    Text(
+                        text = L(
+                            "Saving stores it in the database and opens the Google Drive share sheet.",
+                            "சேமித்தால் database-ல் சேமிக்கப்பட்டு Google Drive share sheet திறக்கும்.",
+                        ),
+                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val confirmed = pending
+                        pendingDoc = null
+                        commitPendingDoc(confirmed, titleInput)
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DfPrimary,
+                        contentColor = DfOnPrimary,
+                    ),
+                ) {
+                    Text(L("Save", "சேமி"), style = DfText.LabelLg.copy(color = DfOnPrimary))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDoc = null }) {
                     Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
                 }
             },

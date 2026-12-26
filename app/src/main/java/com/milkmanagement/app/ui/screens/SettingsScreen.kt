@@ -333,10 +333,11 @@ fun SettingsScreen(
                                 initial = null,
                                 asPage = true,
                                 onDismiss = { subPage = null },
-                                onSave = { name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
+                                onSave = { memberCode, name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
                                     viewModel.addConsumer(
                                         name, phone, address, bank, branch,
                                         accountHolder, account, ifsc, rate,
+                                        memberCode = memberCode,
                                     )
                                     subPage = null
                                 },

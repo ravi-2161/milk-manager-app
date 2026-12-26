@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.milkmanagement.app.data.CenterManager
 import com.milkmanagement.app.ui.components.DairyBottomNav
 import com.milkmanagement.app.ui.components.LocalLanguage
+import com.milkmanagement.app.ui.components.applyAppLocale
 import kotlin.math.abs
 import com.milkmanagement.app.ui.screens.CenterLoginScreen
 import com.milkmanagement.app.ui.screens.ConsumersScreen
@@ -79,6 +80,7 @@ fun AppRoot() {
 @Composable
 private fun AppContent(viewModel: MainViewModel) {
     val language by viewModel.language.collectAsState()
+    val context = LocalContext.current
 
     if (language == null) {
         CompositionLocalProvider(LocalLanguage provides "en") {
@@ -86,6 +88,9 @@ private fun AppContent(viewModel: MainViewModel) {
         }
         return
     }
+
+    // Keep the framework locale in step with the chosen language (date picker, etc.).
+    LaunchedEffect(language) { applyAppLocale(context, language ?: "en") }
 
     CompositionLocalProvider(LocalLanguage provides language!!) {
         val snackbarHostState = remember { SnackbarHostState() }

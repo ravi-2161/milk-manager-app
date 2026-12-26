@@ -99,6 +99,20 @@ val LocalLanguage = compositionLocalOf { "en" }
 fun L(english: String, tamil: String): String =
     if (LocalLanguage.current == "ta") tamil else english
 
+/**
+ * Applies the app's chosen language to the framework (default locale + the context's
+ * resources), so system dialogs like the date picker and anything formatted with the
+ * default locale follow the in-app language instead of the phone's language.
+ */
+fun applyAppLocale(context: Context, language: String) {
+    val locale = Locale(language)
+    Locale.setDefault(locale)
+    val config = android.content.res.Configuration(context.resources.configuration)
+    config.setLocale(locale)
+    @Suppress("DEPRECATION")
+    context.resources.updateConfiguration(config, context.resources.displayMetrics)
+}
+
 /** Date formatting & arithmetic helpers using sortable yyyyMMdd Long keys (API 24 safe). */
 object DfDate {
     fun toCalendar(dateKey: Long): Calendar {
