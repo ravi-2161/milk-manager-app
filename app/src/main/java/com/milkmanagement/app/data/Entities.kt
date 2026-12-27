@@ -14,6 +14,8 @@ data class Consumer(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val memberCode: String,
     val name: String,
+    /** Tamil spelling of the member's name; shown when the app language is Tamil. */
+    val nameTa: String = "",
     val phone: String = "",
     val address: String = "",
     val bankName: String = "THE VILLUPURAM DIST.,CENTRAL CO-OP.BANK LTD.,",
@@ -111,6 +113,14 @@ data class CustomFormat(
     val photoPaths: String = "",
     val headersCsv: String = "",
     val notes: String = "",
+    /** Built-in source when this record is a saved template, e.g. "MonthlyStatement". */
+    val sourceFormat: String = "",
+    /** Column layout of a saved template: "Heading~weight~shown" joined by ";". */
+    val columnsCsv: String = "",
+    val paperSize: String = "A4",
+    val orientation: String = "auto",
+    val headerText: String = "",
+    val footerText: String = "",
     val createdAt: Long = System.currentTimeMillis(),
 )
 
@@ -153,3 +163,46 @@ fun GeneratedDocument.meta(): DocumentMeta = DocumentMeta(
     mimeType = mimeType,
     createdAt = createdAt,
 )
+
+/** Splits a member code into digit / non-digit runs for natural ordering. */
+private fun codeRuns(code: String): List<String> =
+    Regex("\\d+|\\D+").findAll(code.trim().uppercase(java.util.Locale.US)).map { it.value }.toList()
+
+/** Natural member-number comparison: M2 < M10, numbered codes before plain text codes. */
+fun compareMemberCodes(a: String, b: String): Int {
+    val ra = codeRuns(a)
+    val rb = codeRuns(b)
+    for (i in 0 until minOf(ra.size, rb.size)) {
+        val x = ra[i]
+        val y = rb[i]
+        val xNum = x.first().isDigit()
+        val yNum = y.first().isDigit()
+        if (xNum && yNum) {
+            val cmp = x.toLongOrNull()?.compareTo(y.toLongOrNull() ?: Long.MAX_VALUE)
+                ?: x.compareTo(y)
+            if (cmp != 0) return cmp
+        } else if (xNum != yNum) {
+            return if (xNum) -1 else 1
+        } else {
+            val cmp = x.compareTo(y)
+            if (cmp != 0) return cmp
+        }
+    }
+    return ra.size.compareTo(rb.size)
+}
+
+/** Members ordered by their member number (M1, M2 … M10, not M1, M10, M2). */
+fun List<Consumer>.sortedByMemberNo(): List<Consumer> =
+    sortedWith { a, b -> compareMemberCodes(a.memberCode, b.memberCode) }
+
+/** Display name in the current app language, falling back to the saved name. */
+fun memberDisplayName(language: String, name: String, nameTa: String): String =
+    if (language == "ta" && nameTa.isNotBlank()) nameTa else name.ifBlank { nameTa }
+
+/** Suggested next member number for the add form: M001, M002… (M + highest + 1). */
+fun nextMemberCode(existing: List<Consumer>): String {
+    val maxCode = existing
+        .mapNotNull { it.memberCode.removePrefix("M").trim().toIntOrNull() }
+        .maxOrNull() ?: 0
+    return String.format(java.util.Locale.US, "M%03d", maxCode + 1)
+}

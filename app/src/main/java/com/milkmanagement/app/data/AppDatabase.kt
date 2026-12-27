@@ -17,7 +17,7 @@ import java.io.File
         GeneratedDocument::class,
         MonthlyReport::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -122,6 +122,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE consumers ADD COLUMN nameTa TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE custom_formats ADD COLUMN sourceFormat TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE custom_formats ADD COLUMN columnsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE custom_formats ADD COLUMN paperSize TEXT NOT NULL DEFAULT 'A4'")
+                db.execSQL("ALTER TABLE custom_formats ADD COLUMN orientation TEXT NOT NULL DEFAULT 'auto'")
+                db.execSQL("ALTER TABLE custom_formats ADD COLUMN headerText TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE custom_formats ADD COLUMN footerText TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @JvmStatic
         fun get(context: Context, centerId: Long = 1L): AppDatabase =
             synchronized(this) {
@@ -133,6 +145,7 @@ abstract class AppDatabase : RoomDatabase() {
                         dbNameFor(centerId),
                     ).addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+                        MIGRATION_6_7,
                     )
                         .build().also {
                             instances[centerId] = it

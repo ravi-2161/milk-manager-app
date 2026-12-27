@@ -2,6 +2,7 @@ package com.milkmanagement.app.data
 
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class MilkRepository(private val db: AppDatabase) {
     private val consumerDao = db.consumerDao()
@@ -11,7 +12,8 @@ class MilkRepository(private val db: AppDatabase) {
     private val generatedDocumentDao = db.generatedDocumentDao()
     private val monthlyReportDao = db.monthlyReportDao()
 
-    val consumers: Flow<List<Consumer>> = consumerDao.observeAll()
+    /** Members always come back ordered by member number (M1, M2 … M10). */
+    val consumers: Flow<List<Consumer>> = consumerDao.observeAll().map { it.sortedByMemberNo() }
     val entries: Flow<List<MilkEntry>> = milkDao.observeAll()
     val payments: Flow<List<Payment>> = paymentDao.observeAll()
     val customFormats: Flow<List<CustomFormat>> = customFormatDao.observeAll()
@@ -54,7 +56,8 @@ class MilkRepository(private val db: AppDatabase) {
         ifsc: String,
         rate: Double,
         memberCode: String? = null,
-    ): Long {
+        nameTa: String = "",
+    ): Consumer {
         val existingCodes = consumerDao.allCodes()
         val supplied = memberCode?.trim()?.takeIf { it.isNotBlank() }
         if (supplied != null && existingCodes.any { it.equals(supplied, ignoreCase = true) }) {
@@ -66,27 +69,31 @@ class MilkRepository(private val db: AppDatabase) {
                 .maxOrNull() ?: 0
             String.format(Locale.US, "M%03d", maxCode + 1)
         }
-        return consumerDao.insert(
-            Consumer(
-                memberCode = code,
-                name = name,
-                phone = phone,
-                address = address,
-                bankName = bankName,
-                branchName = branchName,
-                accountHolder = accountHolder,
-                accountNo = accountNo,
-                ifsc = ifsc,
-                rate = rate,
-            )
+        val consumer = Consumer(
+            memberCode = code,
+            name = name,
+            nameTa = nameTa,
+            phone = phone,
+            address = address,
+            bankName = bankName,
+            branchName = branchName,
+            accountHolder = accountHolder,
+            accountNo = accountNo,
+            ifsc = ifsc,
+            rate = rate,
         )
+        val id = consumerDao.insert(consumer)
+        return consumer.copy(id = id)
     }
+
+    /** Re-inserts a previously deleted member with its original id (undo support). */
+    suspend fun insertConsumer(consumer: Consumer): Long = consumerDao.insert(consumer)
 
     suspend fun updateConsumer(consumer: Consumer) = consumerDao.update(consumer)
 
     suspend fun deleteConsumer(consumer: Consumer) = consumerDao.delete(consumer)
 
-    /** Returns true when saved, false when the same member/date/session already exists. */
+    /** Returns the saved entry, or null when the same member/date/session already exists. */
     suspend fun addEntry(
         consumerId: Long,
         dateKey: Long,
@@ -94,35 +101,36 @@ class MilkRepository(private val db: AppDatabase) {
         litres: Double,
         rate: Double,
         billImagePath: String? = null,
-    ): Boolean =
+    ): MilkEntry? =
         try {
-            milkDao.insert(
-                MilkEntry(
-                    consumerId = consumerId,
-                    dateKey = dateKey,
-                    session = session,
-                    litres = litres,
-                    rate = rate,
-                    amount = litres * rate,
-                    billImagePath = billImagePath,
-                )
+            val entry = MilkEntry(
+                consumerId = consumerId,
+                dateKey = dateKey,
+                session = session,
+                litres = litres,
+                rate = rate,
+                amount = litres * rate,
+                billImagePath = billImagePath,
             )
-            true
+            val id = milkDao.insert(entry)
+            entry.copy(id = id)
         } catch (_: Exception) {
-            false
+            null
         }
+
+    /** Re-inserts a previously deleted entry with its original id (undo support). */
+    suspend fun insertEntry(entry: MilkEntry): Long = milkDao.insert(entry)
 
     suspend fun deleteEntry(entry: MilkEntry) = milkDao.delete(entry)
 
-    suspend fun addPayment(consumerId: Long, amount: Double, dateKey: Long, note: String) =
-        paymentDao.insert(
-            Payment(
-                consumerId = consumerId,
-                amount = amount,
-                dateKey = dateKey,
-                note = note,
-            )
-        )
+    suspend fun addPayment(consumerId: Long, amount: Double, dateKey: Long, note: String): Payment {
+        val payment = Payment(consumerId = consumerId, amount = amount, dateKey = dateKey, note = note)
+        val id = paymentDao.insert(payment)
+        return payment.copy(id = id)
+    }
+
+    /** Re-inserts a previously deleted payment with its original id (undo support). */
+    suspend fun insertPayment(payment: Payment): Long = paymentDao.insert(payment)
 
     suspend fun deletePayment(payment: Payment) = paymentDao.delete(payment)
 

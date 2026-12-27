@@ -44,6 +44,7 @@ import com.milkmanagement.app.ui.components.DairyEmptyState
 import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.L
+import com.milkmanagement.app.ui.components.memberName
 import com.milkmanagement.app.ui.components.PillStyle
 import com.milkmanagement.app.ui.components.SectionTitle
 import com.milkmanagement.app.ui.components.StatusPill
@@ -111,7 +112,7 @@ fun PaymentsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${consumer.name} (${consumer.memberCode})",
+                                    text = "${memberName(consumer.name, consumer.nameTa)} (${consumer.memberCode})",
                                     style = DfText.TitleMd,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -169,7 +170,7 @@ fun PaymentsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = consumer?.let { "${it.name} (${it.memberCode})" } ?: "—",
+                                        text = consumer?.let { "${memberName(it.name, it.nameTa)} (${it.memberCode})" } ?: "—",
                                         style = DfText.TitleMd,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -229,7 +230,7 @@ private fun PaymentDialog(
         title = { Text(L("Add payment", "பணம் பதிவு செய்"), style = DfText.HeadlineMd) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${consumer.name} (${consumer.memberCode})", style = DfText.TitleMd)
+                Text("${memberName(consumer.name, consumer.nameTa)} (${consumer.memberCode})", style = DfText.TitleMd)
                 Text(
                     L("Balance: ", "நிலுவை: ") + String.format(Locale.US, "₹ %.0f", due),
                     style = DfText.LabelSm.copy(color = DfOnSurfaceVariant, fontFeatureSettings = "tnum"),

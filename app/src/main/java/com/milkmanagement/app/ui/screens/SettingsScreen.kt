@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.AppDatabase
 import com.milkmanagement.app.data.FirebaseSync
+import com.milkmanagement.app.data.nextMemberCode
 import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.DairyCard
@@ -94,6 +95,7 @@ fun SettingsScreen(
     val language by viewModel.language.collectAsStateWithLifecycle()
     val savedOwner by viewModel.ownerName.collectAsStateWithLifecycle()
     val savedCenter by viewModel.centerName.collectAsStateWithLifecycle()
+    val consumers by viewModel.consumers.collectAsStateWithLifecycle()
     val tamil = language == "ta"
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -333,11 +335,13 @@ fun SettingsScreen(
                                 initial = null,
                                 asPage = true,
                                 onDismiss = { subPage = null },
-                                onSave = { memberCode, name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
+                                nextMemberCode = nextMemberCode(consumers),
+                                onSave = { memberCode, name, nameTa, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
                                     viewModel.addConsumer(
                                         name, phone, address, bank, branch,
                                         accountHolder, account, ifsc, rate,
                                         memberCode = memberCode,
+                                        nameTa = nameTa,
                                     )
                                     subPage = null
                                 },

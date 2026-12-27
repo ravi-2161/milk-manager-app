@@ -66,6 +66,7 @@ import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.LocalLanguage
+import com.milkmanagement.app.ui.components.memberName
 import com.milkmanagement.app.ui.components.OutlinedDairyButton
 import com.milkmanagement.app.ui.components.PillStyle
 import com.milkmanagement.app.ui.components.PrimaryDairyButton
@@ -360,7 +361,7 @@ fun VerifyMilkDetailsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = selected?.let { "${it.name} (${it.memberCode})" }
+                                    text = selected?.let { "${memberName(it.name, it.nameTa)} (${it.memberCode})" }
                                         ?: L("Select Member", "உறுப்பினரைத் தேர்ந்தெடு"),
                                     style = DfText.BodyLg.copy(
                                         color = if (selected != null) DfOnSurface else DfOnSurfaceVariant
@@ -385,7 +386,7 @@ fun VerifyMilkDetailsScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            "${consumer.name} (${consumer.memberCode})",
+                                            "${memberName(consumer.name, consumer.nameTa)} (${consumer.memberCode})",
                                             style = DfText.BodyMd,
                                         )
                                     },

@@ -81,6 +81,7 @@ import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.InfoRow
 import com.milkmanagement.app.ui.components.L
+import com.milkmanagement.app.ui.components.memberName
 import com.milkmanagement.app.ui.components.OutlinedDairyButton
 import com.milkmanagement.app.ui.components.PillStyle
 import com.milkmanagement.app.ui.components.SecondaryMintButton
@@ -234,7 +235,7 @@ fun ProfileScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = consumer.name,
+                            text = memberName(consumer.name, consumer.nameTa),
                             style = DfText.HeadlineMd,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -837,11 +838,12 @@ fun ProfileScreen(
         ConsumerFormDialog(
             initial = consumer,
             onDismiss = { showEdit = false },
-            onSave = { memberCode, name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
+            onSave = { memberCode, name, nameTa, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
                 viewModel.updateConsumer(
                     consumer.copy(
                         memberCode = memberCode.ifBlank { consumer.memberCode },
                         name = name,
+                        nameTa = nameTa,
                         phone = phone,
                         address = address,
                         bankName = bank,
@@ -899,7 +901,7 @@ fun ProfileScreen(
             title = { Text(L("Record Payment", "பணம் பதிவு செய்"), style = DfText.HeadlineMd) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("${consumer.name} (${consumer.memberCode})", style = DfText.LabelLg)
+                    Text("${memberName(consumer.name, consumer.nameTa)} (${consumer.memberCode})", style = DfText.LabelLg)
                     Text(
                         L("Balance: ", "நிலுவை: ") + String.format(Locale.US, "₹ %.0f", balanceAll),
                         style = DfText.LabelSm.copy(fontFeatureSettings = "tnum"),

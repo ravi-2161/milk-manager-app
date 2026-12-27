@@ -27,12 +27,15 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,12 +58,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.Consumer
+import com.milkmanagement.app.data.memberDisplayName
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.ConfirmDialog
 import com.milkmanagement.app.ui.components.DairyCard
 import com.milkmanagement.app.ui.components.DairyEmptyState
 import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.L
+import com.milkmanagement.app.ui.components.LocalLanguage
 import com.milkmanagement.app.ui.components.OutlinedDairyButton
 import com.milkmanagement.app.ui.components.PrimaryDairyButton
 import com.milkmanagement.app.ui.theme.DfError
@@ -82,6 +87,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
     val consumers by viewModel.consumers.collectAsStateWithLifecycle()
+    val language = LocalLanguage.current
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf<Consumer?>(null) }
     var deleting by remember { mutableStateOf<Consumer?>(null) }
@@ -208,7 +214,7 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = consumer.name,
+                                        text = memberDisplayName(language, consumer.name, consumer.nameTa),
                                         style = DfText.TitleMd,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -220,28 +226,53 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
                                         maxLines = 1,
                                     )
                                 }
-                                // Inline actions: edit opens the member form, delete asks first.
-                                IconButton(
-                                    onClick = { editing = consumer },
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = L("Edit", "திருத்து"),
-                                        tint = DfOnSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { deleting = consumer },
-                                    modifier = Modifier.size(36.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = L("Delete", "நீக்கு"),
-                                        tint = DfError,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                // Actions hide behind a 3-dot menu so the list stays clean.
+                                var menuOpen by remember { mutableStateOf(false) }
+                                Box {
+                                    IconButton(
+                                        onClick = { menuOpen = true },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.MoreVert,
+                                            contentDescription = L("More options", "கூடுதல் விருப்பங்கள்"),
+                                            tint = DfOnSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = menuOpen,
+                                        onDismissRequest = { menuOpen = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(L("Edit", "திருத்து")) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Edit,
+                                                    contentDescription = null,
+                                                    tint = DfOnSurfaceVariant,
+                                                )
+                                            },
+                                            onClick = {
+                                                menuOpen = false
+                                                editing = consumer
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(L("Delete", "நீக்கு"), color = DfError) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Delete,
+                                                    contentDescription = null,
+                                                    tint = DfError,
+                                                )
+                                            },
+                                            onClick = {
+                                                menuOpen = false
+                                                deleting = consumer
+                                            },
+                                        )
+                                    }
                                 }
                                 Icon(
                                     imageVector = Icons.Filled.ChevronRight,
@@ -260,11 +291,12 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
             ConsumerFormDialog(
                 initial = target,
                 onDismiss = { editing = null },
-                onSave = { memberCode, name, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
+                onSave = { memberCode, name, nameTa, phone, address, bank, branch, accountHolder, account, ifsc, rate ->
                     viewModel.updateConsumer(
                         target.copy(
                             memberCode = memberCode.ifBlank { target.memberCode },
                             name = name,
+                            nameTa = nameTa,
                             phone = phone,
                             address = address,
                             bankName = bank,
@@ -299,11 +331,15 @@ fun ConsumersScreen(viewModel: MainViewModel, onOpenProfile: (Long) -> Unit) {
 fun ConsumerFormDialog(
     initial: Consumer?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String, String, String, String, String, Double) -> Unit,
+    onSave: (String, String, String, String, String, String, String, String, String, String, Double) -> Unit,
     asPage: Boolean = false,
+    nextMemberCode: String = "",
 ) {
-    var memberCode by remember { mutableStateOf(initial?.memberCode ?: "") }
+    var memberCode by remember {
+        mutableStateOf(initial?.memberCode?.takeIf { it.isNotBlank() } ?: nextMemberCode)
+    }
     var name by remember { mutableStateOf(initial?.name ?: "") }
+    var nameTa by remember { mutableStateOf(initial?.nameTa ?: "") }
     var phone by remember { mutableStateOf(initial?.phone ?: "") }
     var address by remember { mutableStateOf(initial?.address ?: "") }
     var bank by remember {
@@ -316,6 +352,10 @@ fun ConsumerFormDialog(
     var rate by remember { mutableStateOf(initial?.rate?.toString() ?: "40") }
     var error by remember { mutableStateOf<String?>(null) }
     val nameError = L("Please enter the name.", "பெயரை உள்ளிடவும்.")
+    val codeError = L(
+        "Please enter the member number.",
+        "உறுப்பினர் எண்ணை உள்ளிடவும்.",
+    )
     val rateError = L("Please enter a valid rate.", "சரியான விலையை உள்ளிடவும்.")
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -327,7 +367,9 @@ fun ConsumerFormDialog(
 
     fun submit() {
         val parsedRate = rate.toDoubleOrNull()
-        if (name.isBlank()) {
+        if (memberCode.isBlank()) {
+            error = codeError
+        } else if (name.isBlank()) {
             error = nameError
         } else if (parsedRate == null || parsedRate <= 0) {
             error = rateError
@@ -335,6 +377,7 @@ fun ConsumerFormDialog(
             onSave(
                 memberCode.trim(),
                 name.trim(),
+                nameTa.trim(),
                 phone.trim(),
                 address.trim(),
                 bank.trim(),
@@ -366,10 +409,22 @@ fun ConsumerFormDialog(
                     value = memberCode,
                     onValueChange = { memberCode = it },
                     label = {
-                        Text(L("Member No. (optional)", "உறுப்பினர் எண் (விருப்பம்)"))
+                        Text(L("Member No. *", "உறுப்பினர் எண் *"))
                     },
                     placeholder = {
                         Text(L("Auto: M001, M002…", "தானாக: M001, M002…"))
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = nameTa,
+                    onValueChange = { nameTa = it },
+                    label = { Text(L("Tamil name", "தமிழ் பெயர்")) },
+                    placeholder = {
+                        Text(L("Shown when app language is Tamil", "தமிழ் மொழியில் காட்டப்படும்"))
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),

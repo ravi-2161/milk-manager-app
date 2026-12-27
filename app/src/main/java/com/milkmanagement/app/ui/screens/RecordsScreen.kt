@@ -47,6 +47,7 @@ import com.milkmanagement.app.ui.components.DairyEmptyState
 import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.L
+import com.milkmanagement.app.ui.components.memberName
 import com.milkmanagement.app.ui.components.PillStyle
 import com.milkmanagement.app.ui.components.SectionTitle
 import com.milkmanagement.app.ui.components.StatusPill
@@ -183,7 +184,7 @@ fun EntryRow(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = consumer?.let { "${it.name} (${it.memberCode})" } ?: "—",
+                    text = consumer?.let { "${memberName(it.name, it.nameTa)} (${it.memberCode})" } ?: "—",
                     style = DfText.TitleMd,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

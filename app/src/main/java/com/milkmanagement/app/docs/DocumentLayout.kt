@@ -21,6 +21,17 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
+ * PDF page setup chosen by the user: paper size, orientation and the repeated
+ * header/footer text drawn on every page. All values are optional defaults.
+ */
+data class PageSetup(
+    val paperSize: String = "A4",
+    val orientation: String = "auto",
+    val headerText: String = "",
+    val footerText: String = "",
+)
+
+/**
  * Common document preparation rules used by every generated format:
  * - Normalise headers and rows to the same column count
  * - Wrap text inside cells instead of clipping
@@ -125,11 +136,16 @@ object DocumentLayout {
         rows: List<List<String>>,
         fileStem: String,
         photoPaths: List<String> = emptyList(),
+        widths: List<Float>? = null,
+        page: PageSetup? = null,
     ): File =
         when (fileFormat.uppercase(Locale.US)) {
-            "DOCX" -> writeDocx(context, title, subtitle, headerLines, headers, rows, fileStem, photoPaths)
-            "XLSX" -> writeXlsx(context, title, subtitle, headerLines, headers, rows, fileStem)
-            else -> writePdf(context, title, subtitle, headerLines, headers, rows, fileStem, photoPaths)
+            "DOCX" -> writeDocx(context, title, subtitle, headerLines, headers, rows, fileStem, photoPaths, widths)
+            "XLSX" -> writeXlsx(context, title, subtitle, headerLines, headers, rows, fileStem, widths)
+            "CSV" -> writeCsv(context, headers, rows, fileStem)
+            "TXT" -> writeTxt(context, title, subtitle, headerLines, headers, rows, fileStem)
+            "PPTX" -> writePptx(context, title, subtitle, headers, rows, fileStem)
+            else -> writePdf(context, title, subtitle, headerLines, headers, rows, fileStem, photoPaths, widths, page)
         }
 
     private fun outputFile(context: Context, stem: String, ext: String): File {
@@ -154,15 +170,36 @@ object DocumentLayout {
         rows: List<List<String>>,
         fileStem: String,
         photoPaths: List<String>,
+        customWidths: List<Float>? = null,
+        setup: PageSetup? = null,
     ): File {
         val (cols, cleanRows) = normalize(headers, rows)
         val aligns = alignments(cols, cleanRows)
-        val landscape = cols.size > 5
-        val pageWidth = if (landscape) 842 else 595
-        val pageHeight = if (landscape) 595 else 842
+        val landscape = when (setup?.orientation) {
+            "portrait" -> false
+            "landscape" -> true
+            else -> cols.size > 5
+        }
+        val (baseW, baseH) = when (setup?.paperSize) {
+            "A5" -> 420 to 595
+            "Letter" -> 612 to 792
+            "Legal" -> 612 to 1008
+            else -> 595 to 842
+        }
+        val pageWidth = if (landscape) maxOf(baseW, baseH) else minOf(baseW, baseH)
+        val pageHeight = if (landscape) minOf(baseW, baseH) else maxOf(baseW, baseH)
         val margin = 24f
         val usable = pageWidth - margin * 2
-        val widths = columnWidths(cols, cleanRows, usable)
+        val widths: FloatArray = if (
+            customWidths != null &&
+            customWidths.size == cols.size &&
+            customWidths.all { it > 0f }
+        ) {
+            val sum = customWidths.sum()
+            FloatArray(cols.size) { i -> customWidths[i] / sum * usable }
+        } else {
+            columnWidths(cols, cleanRows, usable)
+        }
 
         val titlePaint = Paint().apply { textSize = 14f; isFakeBoldText = true; color = Color.BLACK }
         val linePaint = Paint().apply { textSize = 9f; color = Color.BLACK }
@@ -184,7 +221,13 @@ object DocumentLayout {
             var cy = top
             if (firstPage) {
                 firstPage = false
-                val lines = listOf(title, subtitle) + headerLines.filter { it.isNotBlank() }
+                val lines = buildList {
+                    add(title)
+                    add(subtitle)
+                    val extra = setup?.headerText?.trim().orEmpty()
+                    if (extra.isNotEmpty()) add(extra)
+                    addAll(headerLines.filter { it.isNotBlank() })
+                }
                 lines.forEachIndexed { index, line ->
                     val paint = if (index == 0) titlePaint else linePaint
                     val maxW = usable - 8f
@@ -205,6 +248,13 @@ object DocumentLayout {
                     cy += h + 10f
                 }
                 cy += 6f
+            } else {
+                // Repeat the user's header text at the top of every later page.
+                val repeatHeader = setup?.headerText?.trim().orEmpty()
+                if (repeatHeader.isNotEmpty()) {
+                    c.drawText(repeatHeader, margin, cy, linePaint)
+                    cy += 13f
+                }
             }
             val headerLinesPerCol = cols.indices.map { i ->
                 wrap(cols[i], headPaint, widths[i] - 8f, 4)
@@ -244,10 +294,15 @@ object DocumentLayout {
 
         fun finishCurrentPage() {
             val text = "Page $pageNo"
+            val footY = pageHeight - margin + 4f
+            val footer = setup?.footerText?.trim().orEmpty()
+            if (footer.isNotEmpty()) {
+                canvas.drawText(footer, margin, footY, linePaint)
+            }
             canvas.drawText(
                 text,
                 pageWidth - margin - linePaint.measureText(text),
-                pageHeight - margin + 4f,
+                footY,
                 linePaint,
             )
             pdf.finishPage(page)
@@ -333,12 +388,20 @@ object DocumentLayout {
         rows: List<List<String>>,
         fileStem: String,
         photoPaths: List<String>,
+        customWidths: List<Float>? = null,
     ): File {
         val (cols, cleanRows) = normalize(headers, rows)
         val aligns = alignments(cols, cleanRows)
         val landscape = cols.size > 5
         val totalTwips = if (landscape) 15000 else 9400
-        val widths = columnWidths(cols, cleanRows, totalTwips.toFloat(), 900f, 4200f)
+        val widths = if (
+            customWidths != null && customWidths.size == cols.size && customWidths.all { it > 0f }
+        ) {
+            val sum = customWidths.sum()
+            FloatArray(cols.size) { i -> customWidths[i] / sum * totalTwips }
+        } else {
+            columnWidths(cols, cleanRows, totalTwips.toFloat(), 900f, 4200f)
+        }
         val twips = widths.map { it.toInt() }
 
         val body = StringBuilder()
@@ -441,10 +504,18 @@ object DocumentLayout {
         headers: List<String>,
         rows: List<List<String>>,
         fileStem: String,
+        customWidths: List<Float>? = null,
     ): File {
         val (cols, cleanRows) = normalize(headers, rows)
         val aligns = alignments(cols, cleanRows)
-        val widths = columnWidths(cols, cleanRows, 160f, 10f, 46f)
+        val widths = if (
+            customWidths != null && customWidths.size == cols.size && customWidths.all { it > 0f }
+        ) {
+            val sum = customWidths.sum()
+            FloatArray(cols.size) { i -> (customWidths[i] / sum * 160f).coerceIn(6f, 60f) }
+        } else {
+            columnWidths(cols, cleanRows, 160f, 10f, 46f)
+        }
         val colXml = widths.indices.joinToString("") { i ->
             "<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"${"%.1f".format(Locale.US, widths[i])}\" customWidth=\"1\"/>"
         }
@@ -542,6 +613,187 @@ object DocumentLayout {
             if (value < 0) break
         }
         return builder.toString()
+    }
+
+    // ------------------------------------------------------------------- CSV
+    /** UTF-8 CSV with a BOM (so Excel opens Tamil correctly) and RFC-style quoting. */
+    private fun writeCsv(
+        context: Context,
+        headers: List<String>,
+        rows: List<List<String>>,
+        fileStem: String,
+    ): File {
+        val (cols, cleanRows) = normalize(headers, rows)
+        fun esc(value: String): String =
+            if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+                "\"" + value.replace("\"", "\"\"") + "\""
+            } else value
+        val sb = StringBuilder().append(0xFEFF.toChar())
+        sb.append(cols.joinToString(",") { esc(it) }).append("\r\n")
+        cleanRows.forEach { row ->
+            sb.append(row.joinToString(",") { esc(it) }).append("\r\n")
+        }
+        val file = outputFile(context, fileStem, "csv")
+        FileOutputStream(file).use { it.write(sb.toString().toByteArray(Charsets.UTF_8)) }
+        return file
+    }
+
+    // ------------------------------------------------------------------- TXT
+    /** Plain text: fixed-width columns, clean lines, no markup. */
+    private fun writeTxt(
+        context: Context,
+        title: String,
+        subtitle: String,
+        headerLines: List<String>,
+        headers: List<String>,
+        rows: List<List<String>>,
+        fileStem: String,
+    ): File {
+        val (cols, cleanRows) = normalize(headers, rows)
+        val widthsChars = cols.indices.map { i ->
+            val longest = (listOf(cols[i]) + cleanRows.map { it.getOrElse(i) { "" } })
+                .maxOfOrNull { it.length } ?: 1
+            longest.coerceIn(4, 40)
+        }
+        fun line(cells: List<String>): String = cols.indices.joinToString("  ") { i ->
+            (cells.getOrElse(i) { "" }).replace('\t', ' ').take(widthsChars[i])
+                .padEnd(widthsChars[i])
+        }.trimEnd()
+        val sb = StringBuilder()
+        sb.appendLine(title)
+        if (subtitle.isNotBlank()) sb.appendLine(subtitle)
+        headerLines.filter { it.isNotBlank() }.forEach { sb.appendLine(it) }
+        val rule = "-".repeat((widthsChars.sum() + 2 * (cols.size - 1)).coerceAtLeast(8))
+        sb.appendLine(rule)
+        sb.appendLine(line(cols))
+        sb.appendLine(rule)
+        cleanRows.forEach { sb.appendLine(line(it)) }
+        val file = outputFile(context, fileStem, "txt")
+        FileOutputStream(file).use { it.write(sb.toString().toByteArray(Charsets.UTF_8)) }
+        return file
+    }
+
+    // ------------------------------------------------------------------ PPTX
+    /** Hand-rolled PowerPoint (.pptx): title slide plus one table slide per 14 rows. */
+    private fun writePptx(
+        context: Context,
+        title: String,
+        subtitle: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        fileStem: String,
+    ): File {
+        val (cols, cleanRows) = normalize(headers, rows)
+        val chunks = cleanRows.chunked(14).ifEmpty { listOf(emptyList<List<String>>()) }
+        val slideW = 12192000
+        val slideH = 6858000
+        val tableX = 457200
+        val tableY = 1737338
+        val tableW = slideW - tableX * 2
+        val gridW = tableW / cols.size.coerceAtLeast(1)
+
+        fun textBody(text: String, size: Int, bold: Boolean): String {
+            val b = if (bold) " b=\"1\"" else ""
+            return "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"$size\"$b/>" +
+                "<a:t>${escapeXml(text)}</a:t></a:r></a:p></p:txBody>"
+        }
+
+        fun tableXml(headerRow: List<String>, bodyRows: List<List<String>>): String {
+            val grid = cols.indices.joinToString("") { "<a:gridCol w=\"$gridW\"/>" }
+            fun tr(cells: List<String>, bold: Boolean): String {
+                val b = if (bold) " b=\"1\"" else ""
+                val tcs = cols.indices.joinToString("") { i ->
+                    "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r>" +
+                        "<a:rPr lang=\"en-US\" sz=\"1000\"$b/><a:t>${escapeXml(cells.getOrElse(i) { "" })}</a:t>" +
+                        "</a:r></a:p></a:txBody><a:tcPr/></a:tc>"
+                }
+                return "<a:tr h=\"374954\">$tcs</a:tr>"
+            }
+            val body = bodyRows.joinToString("") { tr(it, bold = false) }
+            return "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Table\"/>" +
+                "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>" +
+                "<p:xfrm><a:off x=\"$tableX\" y=\"$tableY\"/><a:ext cx=\"$tableW\" cy=\"4400000\"/></p:xfrm>" +
+                "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">" +
+                "<a:tbl><a:tblPr firstRow=\"1\" bandRow=\"1\"/><a:tblGrid>$grid</a:tblGrid>" +
+                tr(headerRow, bold = true) + body +
+                "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+        }
+
+        fun slideXml(slideTitle: String, table: String?): String {
+            val spTree = buildString {
+                append("<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>")
+                append("<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>" +
+                    "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>")
+                append("<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>")
+                append("<p:spPr><a:xfrm><a:off x=\"457200\" y=\"274638\"/><a:ext cx=\"11277600\" cy=\"900000\"/></a:xfrm>")
+                append("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>")
+                append(textBody(slideTitle, 2800, bold = true))
+                append("</p:sp>")
+                if (table != null) append(table)
+            }
+            return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>$spTree</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"""
+        }
+
+        val entries = linkedMapOf<String, String>()
+        val slideCount = chunks.size + 1 // + title slide
+        val slideOverrides = (1..slideCount).joinToString("") {
+            "<Override PartName=\"/ppt/slides/slide$it.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>"
+        }
+        entries["[Content_Types].xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>$slideOverrides</Types>"""
+        entries["_rels/.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>"""
+
+        val slideRelIds = (1..slideCount).joinToString("") { "<p:sldId id=\"${255 + it}\" r:id=\"rId${it + 1}\"/>" }
+        entries["ppt/presentation.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>$slideRelIds</p:sldIdLst><p:sldSz cx="$slideW" cy="$slideH"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>"""
+        val presentationRels = buildString {
+            append("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>")
+            (1..slideCount).forEach { i ->
+                append("<Relationship Id=\"rId${i + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide$i.xml\"/>")
+            }
+        }
+        entries["ppt/_rels/presentation.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">$presentationRels</Relationships>"""
+
+        val emptyTree = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>" +
+            "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>" +
+            "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+        entries["ppt/slideMasters/slideMaster1.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>$emptyTree</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>"""
+        entries["ppt/slideMasters/_rels/slideMaster1.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>"""
+        entries["ppt/slideLayouts/slideLayout1.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank"><p:cSld name="Blank"><p:spTree>$emptyTree</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>"""
+        entries["ppt/slideLayouts/_rels/slideLayout1.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>"""
+        entries["ppt/theme/theme1.xml"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"""
+
+        entries["ppt/slides/_rels/slide1.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>"""
+        entries["ppt/slides/slide1.xml"] = slideXml(title, null)
+        // Subtitle on the title slide as a second text box.
+        entries["ppt/slides/slide1.xml"] = entries["ppt/slides/slide1.xml"]!!.replace(
+            "</p:spTree>",
+            "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Subtitle\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>" +
+                "<p:spPr><a:xfrm><a:off x=\"457200\" y=\"1188725\"/><a:ext cx=\"11277600\" cy=\"700000\"/></a:xfrm>" +
+                "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>" +
+                textBody(subtitle, 1400, bold = false) + "</p:sp></p:spTree>",
+        )
+
+        chunks.forEachIndexed { index, chunk ->
+            val n = index + 2
+            entries["ppt/slides/_rels/slide$n.xml.rels"] = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>"""
+            val heading = if (chunks.size == 1) title else "$title (${index + 1}/${chunks.size})"
+            entries["ppt/slides/slide$n.xml"] = slideXml(heading, tableXml(cols, chunk))
+        }
+
+        val file = outputFile(context, fileStem, "pptx")
+        zipStrings(file, entries)
+        return file
     }
 
     private fun zipStrings(file: File, entries: Map<String, String>) {

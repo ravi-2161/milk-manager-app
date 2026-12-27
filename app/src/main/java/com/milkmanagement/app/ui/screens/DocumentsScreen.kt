@@ -32,7 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddAPhoto
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
@@ -40,11 +43,16 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.NoteAdd
+import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,15 +91,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.content.FileProvider
 import com.milkmanagement.app.data.CustomFormat
+import com.milkmanagement.app.data.Consumer
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.DocumentMeta
 import com.milkmanagement.app.data.GeneratedDocument
+import com.milkmanagement.app.data.memberDisplayName
 import com.milkmanagement.app.data.meta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.milkmanagement.app.docs.DocumentGenerator
 import com.milkmanagement.app.docs.DocumentLayout
+import com.milkmanagement.app.docs.PageSetup
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.DairyCard
 import com.milkmanagement.app.ui.components.DairyDatePickerField
@@ -100,6 +111,7 @@ import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.IconSquare
 import com.milkmanagement.app.ui.components.L
+import com.milkmanagement.app.ui.components.LocalLanguage
 import com.milkmanagement.app.ui.theme.DfError
 import com.milkmanagement.app.ui.theme.DfOnPrimary
 import com.milkmanagement.app.ui.theme.DfOnSuccessContainer
@@ -145,13 +157,73 @@ private fun formatIncentive(value: Double): String {
 private fun extFor(format: String): String = when (format) {
     "DOCX" -> "docx"
     "XLSX" -> "xlsx"
+    "CSV" -> "csv"
+    "TXT" -> "txt"
+    "PPTX" -> "pptx"
     else -> "pdf"
 }
 
 private fun mimeFor(format: String): String = when (format) {
     "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     "XLSX" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    "CSV" -> "text/csv"
+    "TXT" -> "text/plain"
+    "PPTX" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     else -> "application/pdf"
+}
+
+/** One configurable column of the Monthly Statement (defaults in both languages). */
+private data class StmtColumn(
+    val key: String,
+    val en: String,
+    val ta: String,
+    val width: Float,
+)
+
+private val ALL_STMT_COLUMNS = listOf(
+    StmtColumn("date", "Date", "தேதி", 1.6f),
+    StmtColumn("code", "Member No", "உறுப்பினர் எண்", 1.2f),
+    StmtColumn("name", "Name", "பெயர்", 2.4f),
+    StmtColumn("morning", "Morning L", "காலை லிட்டர்", 1.3f),
+    StmtColumn("evening", "Evening L", "மாலை லிட்டர்", 1.3f),
+    StmtColumn("total", "Total L", "மொத்த லிட்டர்", 1.3f),
+    StmtColumn("amount", "Amount ₹", "தொகை ₹", 1.4f),
+)
+
+/** The user's working copy of the statement columns: order, heading, width, included. */
+private data class StmtColumnCfg(
+    val key: String,
+    val heading: String?,
+    val width: Float,
+    val included: Boolean,
+)
+
+/** Encodes the working statement columns into a saved template string. */
+private fun encodeStmtColumns(cols: List<StmtColumnCfg>): String =
+    cols.joinToString(";") { c ->
+        listOf(c.key, c.heading.orEmpty(), String.format(Locale.US, "%.1f", c.width), if (c.included) "1" else "0")
+            .joinToString("~")
+    }
+
+/** Decodes a saved template string back into working statement columns (null when unusable). */
+private fun decodeStmtColumns(raw: String, defaults: List<StmtColumnCfg>): List<StmtColumnCfg>? {
+    if (raw.isBlank()) return null
+    val parsed = runCatching {
+        raw.split(";").filter { it.isNotBlank() }.map { part ->
+            val bits = part.split("~")
+            StmtColumnCfg(
+                key = bits[0],
+                heading = bits.getOrNull(1)?.takeIf { it.isNotBlank() },
+                width = bits.getOrNull(2)?.toFloatOrNull() ?: 1.3f,
+                included = bits.getOrNull(3) == "1",
+            )
+        }
+    }.getOrNull() ?: return null
+    // Keep only known keys, in the saved order, then append any new default columns.
+    val known = parsed.filter { p -> defaults.any { it.key == p.key } }
+    if (known.isEmpty()) return null
+    val missing = defaults.filter { d -> known.none { it.key == d.key } }
+    return known + missing
 }
 
 /** A generated file waiting on the preview dialog before it is stored. */
@@ -165,7 +237,62 @@ private data class PendingDocSave(
     val mime: String,
     val banner: String,
     val printNow: Boolean,
+    val headers: List<String> = emptyList(),
+    val rows: List<List<String>> = emptyList(),
+    /** Regenerates the file in place after the user edits the preview table. */
+    val rebuild: ((List<String>, List<List<String>>) -> Unit)? = null,
 )
+
+/** Simple labelled dropdown used for page-setup choices (paper size, orientation). */
+@Composable
+private fun SimpleDropdown(
+    label: String,
+    value: String,
+    options: List<String>,
+    onChange: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        Text(label, style = DfText.LabelSm)
+        Spacer(Modifier.height(4.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DfSurfaceLow)
+                    .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
+                    .clickable { open = true }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(value, style = DfText.BodyMd)
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = DfOnSurfaceVariant,
+                )
+            }
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.background(DfSurfaceLowest),
+            ) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option, style = DfText.BodyMd) },
+                        onClick = {
+                            onChange(option)
+                            open = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** Checkbox member filter shared by every format dialog; nothing ticked = all members. */
 @Composable
@@ -258,6 +385,12 @@ fun DocumentsScreen(
     val SECRETARY by viewModel.ownerName.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val language = LocalLanguage.current
+    val languageLine = if (language == "ta") {
+        "Language: Tamil (மொழி: தமிழ்)"
+    } else {
+        "Language: English"
+    }
 
     val savedFormatBanner = L(
         "New format saved to database. Tap Generate to create a document.",
@@ -326,6 +459,79 @@ fun DocumentsScreen(
 
     var incentiveRateInput by remember { mutableStateOf("") }
 
+    // Monthly Statement columns: selection, order, headings and widths.
+    var stmtCols by remember {
+        mutableStateOf(
+            ALL_STMT_COLUMNS.map { def ->
+                StmtColumnCfg(
+                    key = def.key,
+                    heading = null,
+                    width = def.width,
+                    included = def.key in setOf("date", "morning", "evening", "total", "amount"),
+                )
+            },
+        )
+    }
+    var stmtConfigOpen by remember { mutableStateOf(false) }
+
+    // PDF page setup shared by the built-in format dialogs.
+    var pagePaper by remember { mutableStateOf("A4") }
+    var pageOrientation by remember { mutableStateOf("auto") }
+    var pageHeader by remember { mutableStateOf("") }
+    var pageFooter by remember { mutableStateOf("") }
+    val pageSetup = remember(pagePaper, pageOrientation, pageHeader, pageFooter) {
+        PageSetup(
+            paperSize = pagePaper,
+            orientation = pageOrientation,
+            headerText = pageHeader,
+            footerText = pageFooter,
+        )
+    }
+
+    /** Resolved heading for a statement column: custom text, else the language default. */
+    fun headingFor(cfg: StmtColumnCfg): String {
+        val def = ALL_STMT_COLUMNS.firstOrNull { it.key == cfg.key } ?: return cfg.key
+        return cfg.heading?.trim()?.takeIf { it.isNotBlank() }
+            ?: if (language == "ta") def.ta else def.en
+    }
+
+    /** The saved Monthly Statement template (columns + page setup), if the user made one. */
+    val stmtTemplate = customFormats.firstOrNull { it.sourceFormat == "MonthlyStatement" }
+
+    /** Applies a saved template to the working column/page settings. */
+    fun applyStmtTemplate(template: CustomFormat) {
+        decodeStmtColumns(template.columnsCsv, stmtCols)?.let { stmtCols = it }
+        pagePaper = template.paperSize.ifBlank { "A4" }
+        pageOrientation = template.orientation.ifBlank { "auto" }
+        pageHeader = template.headerText
+        pageFooter = template.footerText
+    }
+
+    /** Saves the current column/page settings as the reusable Monthly Statement template. */
+    fun saveStmtTemplate() {
+        viewModel.saveCustomFormat(
+            CustomFormat(
+                id = stmtTemplate?.id ?: UUID.randomUUID().toString(),
+                name = if (language == "ta") {
+                    "மாதாந்திர அறிக்கை வார்ப்புரு"
+                } else {
+                    "Monthly Statement Template"
+                },
+                sourceFormat = "MonthlyStatement",
+                columnsCsv = encodeStmtColumns(stmtCols),
+                paperSize = pagePaper,
+                orientation = pageOrientation,
+                headerText = pageHeader,
+                footerText = pageFooter,
+            ),
+        )
+        generatedBannerText = if (language == "ta") {
+            "வார்ப்புரு சேமிக்கப்பட்டது — அடுத்த முறை இந்த வடிவத்தைத் திறக்கும்போது ஏற்றப்படும்."
+        } else {
+            "Template saved — it will load next time you open this format."
+        }
+    }
+
     // Photo-based new format creation state (no automatic calculation)
     var newFormatName by remember { mutableStateOf("") }
     var newFormatHeaders by remember { mutableStateOf("") }
@@ -372,6 +578,9 @@ fun DocumentsScreen(
         mime: String,
         banner: String,
         printNow: Boolean = false,
+        headers: List<String> = emptyList(),
+        rows: List<List<String>> = emptyList(),
+        rebuild: ((List<String>, List<List<String>>) -> Unit)? = null,
     ) {
         // Close any open generate sheet so only the preview dialog is shown.
         activeBuiltIn = null
@@ -386,10 +595,13 @@ fun DocumentsScreen(
             mime = mime,
             banner = banner,
             printNow = printNow,
+            headers = headers,
+            rows = rows,
+            rebuild = rebuild,
         )
     }
 
-    /** Stores the confirmed document, prints it when asked, then auto-opens the Drive share sheet. */
+    /** Stores the confirmed document, prints it when asked, then auto-previews it in-app. */
     fun commitPendingDoc(pending: PendingDocSave, editedTitle: String) {
         val title = editedTitle.trim().ifBlank { pending.title }
         val file = pending.file
@@ -414,12 +626,9 @@ fun DocumentsScreen(
                 activeCustom = null
                 if (pending.printNow && pending.fileFormat == "PDF") {
                     DocumentGenerator.printPdf(context, file, title)
-                } else {
-                    // Auto Drive save: hand the fresh file straight to the share sheet.
-                    DocumentLayout.saveToDrive(
-                        context, file, file.name.ifBlank { pending.fileName }, pending.mime,
-                    )
                 }
+                // Auto-preview: the saved document opens in the in-app viewer.
+                viewingDoc = record.meta()
             }
         }
     }
@@ -438,6 +647,7 @@ fun DocumentsScreen(
             "Name of the MPCS:$CENTER_NAME",
             "Secretary Name & Mobile No. $SECRETARY",
             periodLine,
+            languageLine,
         )
         val scopedConsumers = if (selectedDialogMemberIds.isNotEmpty()) {
             consumers.filter { it.id in selectedDialogMemberIds }
@@ -479,17 +689,33 @@ fun DocumentsScreen(
         val fileName = DocumentLayout.identifiableFileName(
             CENTER_NAME, formatLabel, monthLabel, extFor(fileFormat),
         )
-        val file = when (fileFormat) {
-            "DOCX" -> DocumentGenerator.writeFormat1Docx(
-                context, headerLines, format1Headers, tableRows, totalRow, fileStem,
-            )
-            "XLSX" -> DocumentGenerator.writeFormat1Xlsx(
-                context, headerLines, format1Headers, tableRows, totalRow, fileStem,
-            )
-            else -> DocumentGenerator.writeFormat1Pdf(
-                context, headerLines, format1Headers, tableRows, totalRow, fileStem,
-            )
+        fun writeFile(fmt: String, h: List<String>, r: List<List<String>>): File {
+            val bodyRows = if (r.isNotEmpty()) r.dropLast(1) else emptyList()
+            val total = r.lastOrNull() ?: emptyList()
+            return when (fmt) {
+                "DOCX" -> DocumentGenerator.writeFormat1Docx(
+                    context, headerLines, h, bodyRows, total, fileStem,
+                )
+                "XLSX" -> DocumentGenerator.writeFormat1Xlsx(
+                    context, headerLines, h, bodyRows, total, fileStem,
+                )
+                "PDF" -> DocumentGenerator.writeFormat1Pdf(
+                    context, headerLines, h, bodyRows, total, fileStem,
+                )
+                else -> DocumentLayout.write(
+                    context = context,
+                    fileFormat = fmt,
+                    title = "Format 1 - Incentive Amount Sheet",
+                    subtitle = "$CENTER_NAME · $monthLabel",
+                    headerLines = headerLines,
+                    headers = h,
+                    rows = r,
+                    fileStem = fileStem,
+                )
+            }
         }
+        val allRows = tableRows + totalRow
+        val file = writeFile(fileFormat, format1Headers, allRows)
         saveGeneratedDoc(
             file = file,
             fileName = fileName,
@@ -500,6 +726,15 @@ fun DocumentsScreen(
             mime = mimeFor(fileFormat),
             banner = "Format 1 Incentive Sheet ($monthLabel) saved to database and ready for Google Drive.",
             printNow = printNow,
+            headers = format1Headers,
+            rows = allRows,
+            rebuild = { h, r ->
+                runCatching {
+                    val tmp = writeFile(fileFormat, h, r)
+                    file.writeBytes(tmp.readBytes())
+                    tmp.delete()
+                }
+            },
         )
     }
 
@@ -531,15 +766,30 @@ fun DocumentsScreen(
                 formatLabel = "Monthly Milk Statement"
                 title = formatLabel
                 detail = if (members.size == 1) {
-                    "$rangeFileTag - ${members[0].memberCode} ${members[0].name}"
+                    "$rangeFileTag - ${members[0].memberCode} " +
+                        memberDisplayName(language, members[0].name, members[0].nameTa)
                 } else {
                     "$rangeFileTag - ${members.size} Members"
                 }
-                headers = listOf("Date", "Morning L", "Evening L", "Total L", "Amount")
+                val activeCols = stmtCols.filter { it.included }
+                headers = activeCols.map { headingFor(it) }
+                fun cellFor(key: String, member: Consumer, dk: Long?, m: Double, e: Double, amt: Double): String =
+                    when (key) {
+                        "date" -> dk?.let { DfDate.shortDayMonth(it) } ?: monthLabel
+                        "code" -> member.memberCode
+                        "name" -> memberDisplayName(language, member.name, member.nameTa)
+                        "morning" -> String.format(Locale.US, "%.1f", m)
+                        "evening" -> String.format(Locale.US, "%.1f", e)
+                        "total" -> String.format(Locale.US, "%.1f", m + e)
+                        "amount" -> String.format(Locale.US, "%.0f", amt)
+                        else -> ""
+                    }
                 val builder = mutableListOf<List<String>>()
                 members.forEach { member ->
                     if (members.size > 1) {
-                        builder.add(listOf("${member.memberCode} ${member.name}", "", "", "", ""))
+                        val label = "${member.memberCode} " +
+                            memberDisplayName(language, member.name, member.nameTa)
+                        builder.add(activeCols.mapIndexed { i, _ -> if (i == 0) label else "" })
                     }
                     val memberMonthEntries = entries
                         .filter { it.consumerId == member.id && it.dateKey in effectiveFrom..effectiveTo }
@@ -547,30 +797,29 @@ fun DocumentsScreen(
                     val grouped = memberMonthEntries.groupBy { it.dateKey }
                         .toSortedMap(compareByDescending { it })
                     if (grouped.isEmpty()) {
-                        builder.add(listOf(monthLabel, "0.0", "0.0", "0.0", "0"))
+                        builder.add(activeCols.map { cellFor(it.key, member, null, 0.0, 0.0, 0.0) })
                     } else {
                         grouped.forEach { (dk, list) ->
                             val m = list.filter { it.session == "M" }.sumOf { it.litres }
                             val e = list.filter { it.session == "E" }.sumOf { it.litres }
                             val amt = list.sumOf { it.amount }
-                            builder.add(
-                                listOf(
-                                    DfDate.shortDayMonth(dk),
-                                    String.format(Locale.US, "%.1f", m),
-                                    String.format(Locale.US, "%.1f", e),
-                                    String.format(Locale.US, "%.1f", m + e),
-                                    String.format(Locale.US, "%.0f", amt),
-                                )
-                            )
+                            builder.add(activeCols.map { cellFor(it.key, member, dk, m, e, amt) })
                         }
                     }
                 }
-                rows = builder.ifEmpty { listOf(listOf(monthLabel, "0.0", "0.0", "0.0", "0")) }
+                rows = builder.ifEmpty {
+                    val first = members.firstOrNull()
+                    listOf(
+                        activeCols.map {
+                            if (first != null) cellFor(it.key, first, null, 0.0, 0.0, 0.0) else monthLabel
+                        },
+                    )
+                }
             }
         }
 
         val who = if (members.size == 1) {
-            "${members[0].name} (${members[0].memberCode})"
+            "${memberDisplayName(language, members[0].name, members[0].nameTa)} (${members[0].memberCode})"
         } else {
             "${members.size} members"
         }
@@ -579,16 +828,23 @@ fun DocumentsScreen(
         val fileName = DocumentLayout.identifiableFileName(
             CENTER_NAME, formatLabel, detail, extFor(fileFormat),
         )
-        val file = DocumentLayout.write(
+        val headerLines = listOf(languageLine)
+        val colWidths = if (template == BuiltInFormat.MonthlyStatement) {
+            stmtCols.filter { it.included }.map { it.width }
+        } else null
+        fun doWrite(h: List<String>, r: List<List<String>>): File = DocumentLayout.write(
             context = context,
             fileFormat = fileFormat,
             title = title,
             subtitle = subtitle,
-            headerLines = emptyList(),
-            headers = headers,
-            rows = rows,
+            headerLines = headerLines,
+            headers = h,
+            rows = r,
             fileStem = fileStem,
+            widths = colWidths,
+            page = pageSetup,
         )
+        val file = doWrite(headers, rows)
         saveGeneratedDoc(
             file = file,
             fileName = fileName,
@@ -599,6 +855,15 @@ fun DocumentsScreen(
             mime = mimeFor(fileFormat),
             banner = "$formatLabel for $who saved to database and ready for Google Drive.",
             printNow = printNow,
+            headers = headers,
+            rows = rows,
+            rebuild = { h, r ->
+                runCatching {
+                    val tmp = doWrite(h, r)
+                    file.writeBytes(tmp.readBytes())
+                    tmp.delete()
+                }
+            },
         )
     }
 
@@ -628,7 +893,7 @@ fun DocumentsScreen(
         val effectiveHeaders = parsedHeaders.ifEmpty {
             (1..(parsedRows.maxOfOrNull { it.size } ?: 1)).map { "Column $it" }
         }
-        val file = DocumentLayout.write(
+        fun doWrite(h: List<String>, r: List<List<String>>): File = DocumentLayout.write(
             context = context,
             fileFormat = fileFormat,
             title = displayTitle,
@@ -636,14 +901,19 @@ fun DocumentsScreen(
             headerLines = listOfNotNull(
                 custom.notes.trim().takeIf { it.isNotBlank() },
                 chosenMembers.takeIf { it.isNotEmpty() }
-                    ?.joinToString(", ") { "${it.name} (${it.memberCode})" }
+                    ?.joinToString(", ") {
+                        "${memberDisplayName(language, it.name, it.nameTa)} (${it.memberCode})"
+                    }
                     ?.let { "Members: $it" },
+                languageLine,
             ),
-            headers = effectiveHeaders,
-            rows = parsedRows,
+            headers = h,
+            rows = r,
             fileStem = fileStem,
             photoPaths = custom.photoPaths.split("|").filter { it.isNotBlank() && File(it).exists() },
+            page = pageSetup,
         )
+        val file = doWrite(effectiveHeaders, parsedRows)
         saveGeneratedDoc(
             file = file,
             fileName = fileName,
@@ -653,6 +923,15 @@ fun DocumentsScreen(
             fileFormat = fileFormat,
             mime = mimeFor(fileFormat),
             banner = "$displayTitle saved to database and ready for Google Drive.",
+            headers = effectiveHeaders,
+            rows = parsedRows,
+            rebuild = { h, r ->
+                runCatching {
+                    val tmp = doWrite(h, r)
+                    file.writeBytes(tmp.readBytes())
+                    tmp.delete()
+                }
+            },
         )
     }
 
@@ -773,12 +1052,13 @@ fun DocumentsScreen(
                             if (consumers.isEmpty()) noMemberWarning = true
                             else {
                                 selectedDialogMemberIds = setOf(consumers.first().id)
+                                stmtTemplate?.let { applyStmtTemplate(it) }
                                 activeBuiltIn = BuiltInFormat.MonthlyStatement
                             }
                         },
                     )
                 }
-                items(customFormats, key = { it.id }) { custom ->
+                items(customFormats.filter { it.sourceFormat.isBlank() }, key = { it.id }) { custom ->
                     FormatRow(
                         icon = Icons.Outlined.NoteAdd,
                         title = custom.name,
@@ -852,6 +1132,8 @@ fun DocumentsScreen(
                         val docIcon = when (doc.fileFormat) {
                             "DOCX" -> Icons.Outlined.Description
                             "XLSX" -> Icons.Outlined.TableChart
+                            "CSV", "TXT" -> Icons.Outlined.TextSnippet
+                            "PPTX" -> Icons.Outlined.Slideshow
                             else -> Icons.Outlined.PictureAsPdf
                         }
                         DairyCard(onClick = { viewingDoc = doc }, contentPadding = 14.dp) {
@@ -1219,14 +1501,266 @@ fun DocumentsScreen(
                     DocActionOption(Icons.Outlined.TableChart, L("Generate Excel (.xlsx)", "Excel (.xlsx) உருவாக்கு")) {
                         generateBuiltIn(template, "XLSX")
                     }
+                    DocActionOption(Icons.Outlined.TextSnippet, L("Generate CSV (.csv)", "CSV (.csv) உருவாக்கு")) {
+                        generateBuiltIn(template, "CSV")
+                    }
+                    DocActionOption(Icons.Outlined.Notes, L("Generate Text (.txt)", "Text (.txt) உருவாக்கு")) {
+                        generateBuiltIn(template, "TXT")
+                    }
+                    DocActionOption(Icons.Outlined.Slideshow, L("Generate PowerPoint (.pptx)", "PowerPoint (.pptx) உருவாக்கு")) {
+                        generateBuiltIn(template, "PPTX")
+                    }
+                    if (template == BuiltInFormat.MonthlyStatement) {
+                        DocActionOption(Icons.Outlined.Tune, L("Columns: order, heading, width", "நிரல்கள்: வரிசை, தலைப்பு, அகலம்")) {
+                            stmtConfigOpen = true
+                        }
+                        DocActionOption(
+                            Icons.Outlined.NoteAdd,
+                            if (stmtTemplate != null) {
+                                L("Update saved template", "சேமித்த வார்ப்புருவைப் புதுப்பி")
+                            } else {
+                                L("Save as reusable template", "மீண்டும் பயன்படுத்த வார்ப்புருவாகச் சேமி")
+                            },
+                        ) {
+                            saveStmtTemplate()
+                        }
+                    }
                     DocActionOption(Icons.Outlined.Print, L("Generate & Print PDF", "PDF உருவாக்கி அச்சிடு")) {
                         generateBuiltIn(template, "PDF", printNow = true)
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = L("Page setup (PDF)", "பக்க அமைப்பு (PDF)"),
+                        style = DfText.LabelSm,
+                    )
+                    SimpleDropdown(
+                        label = L("Paper size", "காகித அளவு"),
+                        value = pagePaper,
+                        options = listOf("A4", "A5", "Letter", "Legal"),
+                        onChange = { pagePaper = it },
+                    )
+                    val portraitLabel = L("Portrait", "நெடுவாக்கு")
+                    val landscapeLabel = L("Landscape", "கிடைவாக்கு")
+                    val autoLabel = L("Auto", "தானாக")
+                    SimpleDropdown(
+                        label = L("Orientation", "திசை"),
+                        value = when (pageOrientation) {
+                            "portrait" -> portraitLabel
+                            "landscape" -> landscapeLabel
+                            else -> autoLabel
+                        },
+                        options = listOf(autoLabel, portraitLabel, landscapeLabel),
+                        onChange = { chosen ->
+                            pageOrientation = when (chosen) {
+                                portraitLabel -> "portrait"
+                                landscapeLabel -> "landscape"
+                                else -> "auto"
+                            }
+                        },
+                    )
+                    OutlinedTextField(
+                        value = pageHeader,
+                        onValueChange = { pageHeader = it },
+                        label = { Text(L("Header text on every page", "ஒவ்வொரு பக்கத்திலும் தலைப்பு")) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DfPrimary,
+                            unfocusedBorderColor = DfOutlineVariant,
+                            focusedContainerColor = DfSurfaceLow,
+                            unfocusedContainerColor = DfSurfaceLow,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pageFooter,
+                        onValueChange = { pageFooter = it },
+                        label = { Text(L("Footer text on every page", "ஒவ்வொரு பக்கத்திலும் அடிக்குறிப்பு")) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DfPrimary,
+                            unfocusedBorderColor = DfOutlineVariant,
+                            focusedContainerColor = DfSurfaceLow,
+                            unfocusedContainerColor = DfSurfaceLow,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = { activeBuiltIn = null }) {
                     Text(L("Cancel", "ரத்து"), style = DfText.LabelLg.copy(color = DfOnSurfaceVariant))
+                }
+            },
+        )
+    }
+
+    // -------------------------------------------------- Statement column config
+    if (stmtConfigOpen) {
+        AlertDialog(
+            onDismissRequest = { stmtConfigOpen = false },
+            containerColor = DfSurfaceLowest,
+            shape = RoundedCornerShape(16.dp),
+            title = {
+                Text(
+                    L("Statement Columns", "அறிக்கை நிரல்கள்"),
+                    style = DfText.HeadlineMd,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = L(
+                            "Tick to include, edit the heading, set the width, arrows to reorder.",
+                            "சேர்க்க டிக் செய், தலைப்பைத் திருத்து, அகலம் அமை, வரிசை மாற்ற அம்புகள்.",
+                        ),
+                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                    stmtCols.forEachIndexed { index, cfg ->
+                        val def = ALL_STMT_COLUMNS.firstOrNull { it.key == cfg.key } ?: return@forEachIndexed
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Checkbox(
+                                checked = cfg.included,
+                                onCheckedChange = { checked ->
+                                    stmtCols = stmtCols.toMutableList().also {
+                                        it[index] = cfg.copy(included = checked)
+                                    }
+                                },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                OutlinedTextField(
+                                    value = cfg.heading ?: "",
+                                    onValueChange = { text ->
+                                        stmtCols = stmtCols.toMutableList().also {
+                                            it[index] = cfg.copy(
+                                                heading = text.trim().ifBlank { null },
+                                            )
+                                        }
+                                    },
+                                    placeholder = { Text(headingFor(cfg)) },
+                                    label = {
+                                        Text(if (language == "ta") def.ta else def.en)
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = DfPrimary,
+                                        unfocusedBorderColor = DfOutlineVariant,
+                                        focusedContainerColor = DfSurfaceLow,
+                                        unfocusedContainerColor = DfSurfaceLow,
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = L("Width", "அகலம்"),
+                                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            stmtCols = stmtCols.toMutableList().also {
+                                                it[index] = cfg.copy(
+                                                    width = (cfg.width - 0.2f).coerceAtLeast(0.4f),
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Remove,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", cfg.width),
+                                        style = DfText.LabelSm,
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            stmtCols = stmtCols.toMutableList().also {
+                                                it[index] = cfg.copy(
+                                                    width = (cfg.width + 0.2f).coerceAtMost(4.0f),
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = {
+                                            if (index > 0) {
+                                                val list = stmtCols.toMutableList()
+                                                val item = list.removeAt(index)
+                                                list.add(index - 1, item)
+                                                stmtCols = list
+                                            }
+                                        },
+                                        enabled = index > 0,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.ArrowUpward,
+                                            contentDescription = L("Move up", "மேலே நகர்த்து"),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (index < stmtCols.lastIndex) {
+                                                val list = stmtCols.toMutableList()
+                                                val item = list.removeAt(index)
+                                                list.add(index + 1, item)
+                                                stmtCols = list
+                                            }
+                                        },
+                                        enabled = index < stmtCols.lastIndex,
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.ArrowDownward,
+                                            contentDescription = L("Move down", "கீழே நகர்த்து"),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (stmtCols.none { it.included }) {
+                        Text(
+                            text = L(
+                                "Tick at least one column.",
+                                "குறைந்தது ஒரு நிரலையாவது டிக் செய்யவும்.",
+                            ),
+                            style = DfText.LabelSm.copy(color = DfError),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { stmtConfigOpen = false }) {
+                    Text(L("Done", "முடிந்தது"), style = DfText.LabelLg.copy(color = DfPrimary))
                 }
             },
         )
@@ -1295,6 +1829,15 @@ fun DocumentsScreen(
                     DocActionOption(Icons.Outlined.TableChart, L("Generate Excel (.xlsx)", "Excel (.xlsx) உருவாக்கு")) {
                         generateCustom(custom, "XLSX", customTitle, customRows)
                     }
+                    DocActionOption(Icons.Outlined.TextSnippet, L("Generate CSV (.csv)", "CSV (.csv) உருவாக்கு")) {
+                        generateCustom(custom, "CSV", customTitle, customRows)
+                    }
+                    DocActionOption(Icons.Outlined.Notes, L("Generate Text (.txt)", "Text (.txt) உருவாக்கு")) {
+                        generateCustom(custom, "TXT", customTitle, customRows)
+                    }
+                    DocActionOption(Icons.Outlined.Slideshow, L("Generate PowerPoint (.pptx)", "PowerPoint (.pptx) உருவாக்கு")) {
+                        generateCustom(custom, "PPTX", customTitle, customRows)
+                    }
                 }
             },
             confirmButton = {
@@ -1342,7 +1885,10 @@ fun DocumentsScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     OutlinedTextField(
                         value = titleInput,
                         onValueChange = { titleInput = it },
@@ -1403,10 +1949,123 @@ fun DocumentsScreen(
                             )
                         }
                     }
+                    if (pending.headers.isNotEmpty()) {
+                        var editing by remember(pending) { mutableStateOf(false) }
+                        var editHeaders by remember(pending) { mutableStateOf(pending.headers) }
+                        var editRows by remember(pending) { mutableStateOf(pending.rows) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(L("Preview", "முன்னோட்டம்"), style = DfText.LabelLg)
+                            if (pending.rebuild != null) {
+                                Text(
+                                    text = if (editing) {
+                                        L("Apply", "பயன்படுத்து")
+                                    } else {
+                                        L("Edit", "திருத்து")
+                                    },
+                                    style = DfText.LabelLg.copy(color = DfPrimary),
+                                    modifier = Modifier.clickable {
+                                        if (editing) {
+                                            pending.rebuild?.invoke(editHeaders, editRows)
+                                        }
+                                        editing = !editing
+                                    },
+                                )
+                            }
+                        }
+                        val colCount = maxOf(
+                            editHeaders.size,
+                            editRows.maxOfOrNull { it.size } ?: 0,
+                        ).coerceAtLeast(1)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 240.dp)
+                                .verticalScroll(rememberScrollState())
+                                .border(1.dp, DfOutlineVariant, RoundedCornerShape(8.dp)),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(DfSurfaceLow)
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                repeat(colCount) { i ->
+                                    Text(
+                                        text = editHeaders.getOrElse(i) { "" },
+                                        style = DfText.LabelSm.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(horizontal = 4.dp),
+                                    )
+                                }
+                            }
+                            editRows.forEachIndexed { rowIndex, row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    repeat(colCount) { colIndex ->
+                                        if (editing) {
+                                            OutlinedTextField(
+                                                value = row.getOrElse(colIndex) { "" },
+                                                onValueChange = { text ->
+                                                    editRows = editRows.toMutableList().also { list ->
+                                                        val current = list[rowIndex].toMutableList()
+                                                        while (current.size <= colIndex) current.add("")
+                                                        current[colIndex] = text
+                                                        list[rowIndex] = current
+                                                    }
+                                                },
+                                                singleLine = true,
+                                                textStyle = DfText.LabelSm,
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = DfPrimary,
+                                                    unfocusedBorderColor = DfOutlineVariant,
+                                                    focusedContainerColor = DfSurfaceLowest,
+                                                    unfocusedContainerColor = DfSurfaceLowest,
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(horizontal = 2.dp),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = row.getOrElse(colIndex) { "" },
+                                                style = DfText.LabelSm,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(horizontal = 4.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (editing) {
+                            Text(
+                                text = L(
+                                    "Change any cell, then tap Apply to rebuild the document.",
+                                    "எந்த கலத்தையும் மாற்றி, ஆவணத்தை மீண்டும் உருவாக்க Apply அழுத்தவும்.",
+                                ),
+                                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                            )
+                        }
+                    }
                     Text(
                         text = L(
-                            "Saving stores it in the database and opens the Google Drive share sheet.",
-                            "சேமித்தால் database-ல் சேமிக்கப்பட்டு Google Drive share sheet திறக்கும்.",
+                            "Saving stores it in the database and opens it in the app preview.",
+                            "சேமித்தால் database-ல் சேமிக்கப்பட்டு செயலியின் முன்னோட்டத்தில் திறக்கும்.",
                         ),
                         style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
                     )

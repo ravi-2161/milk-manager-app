@@ -3,13 +3,23 @@ package com.milkmanagement.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -27,9 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.milkmanagement.app.data.CenterManager
 import com.milkmanagement.app.ui.components.DairyBottomNav
+import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.LocalLanguage
 import com.milkmanagement.app.ui.components.applyAppLocale
 import kotlin.math.abs
@@ -248,6 +261,34 @@ private fun AppContent(viewModel: MainViewModel) {
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 16.dp, vertical = 84.dp),
                 )
+
+                // Undo / redo for the last saved change (wrong entry, edit or delete).
+                val canUndo by viewModel.canUndo.collectAsState()
+                val canRedo by viewModel.canRedo.collectAsState()
+                if (canUndo || canRedo) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 96.dp)
+                            .zIndex(10f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (canUndo) {
+                            UndoRedoButton(
+                                icon = Icons.Outlined.Undo,
+                                contentDescription = L("Undo last save", "கடைசி சேமிப்பை செயல்தவிர்"),
+                                onClick = { viewModel.undoLast() },
+                            )
+                        }
+                        if (canRedo) {
+                            UndoRedoButton(
+                                icon = Icons.Outlined.Redo,
+                                contentDescription = L("Redo", "மீண்டும் செயல்படுத்து"),
+                                onClick = { viewModel.redoLast() },
+                            )
+                        }
+                    }
+                }
             }
 
             DairyBottomNav(
@@ -255,5 +296,26 @@ private fun AppContent(viewModel: MainViewModel) {
                 onSelect = { target -> navigate(target) },
             )
         }
+    }
+}
+
+/** Small round floating button for undo / redo of the last saved change. */
+@Composable
+private fun UndoRedoButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(44.dp)
+            .background(MaterialTheme.colorScheme.surface, CircleShape),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }

@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.milkmanagement.app.data.memberDisplayName
 import com.milkmanagement.app.ui.theme.DfError
 import com.milkmanagement.app.ui.theme.DfOnErrorContainer
 import com.milkmanagement.app.ui.theme.DfOnPrimary
@@ -98,6 +99,11 @@ val LocalLanguage = compositionLocalOf { "en" }
 @Composable
 fun L(english: String, tamil: String): String =
     if (LocalLanguage.current == "ta") tamil else english
+
+/** Member display name: Tamil spelling when the app language is Tamil. */
+@Composable
+fun memberName(name: String, nameTa: String): String =
+    memberDisplayName(LocalLanguage.current, name, nameTa)
 
 /**
  * Applies the app's chosen language to the framework (default locale + the context's
@@ -470,9 +476,11 @@ fun OutlinedDairyButton(
     iconTint: Color = DfPrimary,
     textColor: Color = DfOnSurface,
     minHeight: Dp = 48.dp,
+    enabled: Boolean = true,
 ) {
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.heightIn(min = minHeight),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, DfOutlineVariant),

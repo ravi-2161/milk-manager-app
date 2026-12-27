@@ -75,6 +75,54 @@ class MainViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    // ---------------------------------------------------------- undo / redo
+    /** One reversible save: undo reverses it, redo applies it again. */
+    private class HistoryAction(
+        val labelEn: String,
+        val labelTa: String,
+        val undo: suspend () -> Unit,
+        val redo: suspend () -> Unit,
+    )
+
+    private val undoStack = ArrayDeque<HistoryAction>()
+    private val redoStack = ArrayDeque<HistoryAction>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
+    private fun pushHistory(action: HistoryAction) {
+        undoStack.addLast(action)
+        if (undoStack.size > 50) undoStack.removeFirst()
+        redoStack.clear()
+        _canUndo.value = true
+        _canRedo.value = false
+    }
+
+    /** Reverses the most recent saved change (wrong entry, edit or delete). */
+    fun undoLast() {
+        val action = undoStack.removeLastOrNull() ?: return
+        _canUndo.value = undoStack.isNotEmpty()
+        viewModelScope.launch {
+            runCatching { action.undo() }
+            redoStack.addLast(action)
+            _canRedo.value = true
+            say("Undone: ${action.labelEn}.", "செயல்தவிர்க்கப்பட்டது: ${action.labelTa}.")
+        }
+    }
+
+    /** Re-applies what undo reversed. */
+    fun redoLast() {
+        val action = redoStack.removeLastOrNull() ?: return
+        _canRedo.value = redoStack.isNotEmpty()
+        viewModelScope.launch {
+            runCatching { action.redo() }
+            undoStack.addLast(action)
+            _canUndo.value = true
+            say("Redone: ${action.labelEn}.", "மீண்டும் செயல்படுத்தப்பட்டது: ${action.labelTa}.")
+        }
+    }
+
     private fun say(english: String, tamil: String) {
         _message.value = if (_language.value == "ta") tamil else english
     }
@@ -111,11 +159,20 @@ class MainViewModel(
         ifsc: String,
         rate: Double,
         memberCode: String? = null,
+        nameTa: String = "",
     ) = viewModelScope.launch {
         try {
-            repository.addConsumer(
+            val saved = repository.addConsumer(
                 name, phone, address, bankName, branchName,
-                accountHolder, accountNo, ifsc, rate, memberCode,
+                accountHolder, accountNo, ifsc, rate, memberCode, nameTa,
+            )
+            pushHistory(
+                HistoryAction(
+                    labelEn = "member add (${saved.memberCode})",
+                    labelTa = "உறுப்பினர் சேர்ப்பு (${saved.memberCode})",
+                    undo = { repository.deleteConsumer(saved) },
+                    redo = { repository.insertConsumer(saved) },
+                )
             )
             say("Member added.", "உறுப்பினர் சேர்க்கப்பட்டார்.")
         } catch (e: Exception) {
@@ -132,7 +189,18 @@ class MainViewModel(
 
     fun updateConsumer(consumer: Consumer) = viewModelScope.launch {
         try {
+            val previous = consumers.value.firstOrNull { it.id == consumer.id }
             repository.updateConsumer(consumer)
+            if (previous != null && previous != consumer) {
+                pushHistory(
+                    HistoryAction(
+                        labelEn = "member edit (${consumer.memberCode})",
+                        labelTa = "உறுப்பினர் திருத்தம் (${consumer.memberCode})",
+                        undo = { repository.updateConsumer(previous) },
+                        redo = { repository.updateConsumer(consumer) },
+                    )
+                )
+            }
             say("Member updated.", "உறுப்பினர் திருத்தப்பட்டார்.")
         } catch (e: Exception) {
             say("Could not update member.", "உறுப்பினரைத் திருத்த முடியவில்லை.")
@@ -140,7 +208,23 @@ class MainViewModel(
     }
 
     fun deleteConsumer(consumer: Consumer) = viewModelScope.launch {
+        val removedEntries = entries.value.filter { it.consumerId == consumer.id }
+        val removedPayments = payments.value.filter { it.consumerId == consumer.id }
+        val removedReports = monthlyReports.value.filter { it.consumerId == consumer.id }
         repository.deleteConsumer(consumer)
+        pushHistory(
+            HistoryAction(
+                labelEn = "member delete (${consumer.memberCode})",
+                labelTa = "உறுப்பினர் நீக்கம் (${consumer.memberCode})",
+                undo = {
+                    repository.insertConsumer(consumer)
+                    removedEntries.forEach { repository.insertEntry(it) }
+                    removedPayments.forEach { repository.insertPayment(it) }
+                    removedReports.forEach { repository.saveMonthlyReport(it) }
+                },
+                redo = { repository.deleteConsumer(consumer) },
+            )
+        )
         say("Member deleted.", "உறுப்பினர் நீக்கப்பட்டார்.")
     }
 
@@ -161,7 +245,15 @@ class MainViewModel(
             rate = rate,
             billImagePath = billImagePath,
         )
-        if (saved) {
+        if (saved != null) {
+            pushHistory(
+                HistoryAction(
+                    labelEn = "milk entry",
+                    labelTa = "பால் பதிவு",
+                    undo = { repository.deleteEntry(saved) },
+                    redo = { repository.insertEntry(saved) },
+                )
+            )
             say("Milk entry saved.", "பால் விவரம் சேமிக்கப்பட்டது.")
             onDone()
         } else {
@@ -174,6 +266,14 @@ class MainViewModel(
 
     fun deleteEntry(entry: MilkEntry) = viewModelScope.launch {
         repository.deleteEntry(entry)
+        pushHistory(
+            HistoryAction(
+                labelEn = "entry delete",
+                labelTa = "பதிவு நீக்கம்",
+                undo = { repository.insertEntry(entry) },
+                redo = { repository.deleteEntry(entry) },
+            )
+        )
         say("Entry deleted.", "பதிவு நீக்கப்பட்டது.")
     }
 
@@ -181,12 +281,25 @@ class MainViewModel(
     fun saveMonthlyReport(consumerId: Long, monthKey: Long, litres: Double, amount: Double) =
         viewModelScope.launch {
             try {
-                repository.saveMonthlyReport(
-                    MonthlyReport(
-                        consumerId = consumerId,
-                        monthKey = monthKey,
-                        litres = litres,
-                        amount = amount,
+                val previous = monthlyReports.value.find {
+                    it.consumerId == consumerId && it.monthKey == monthKey
+                }
+                val next = MonthlyReport(
+                    consumerId = consumerId,
+                    monthKey = monthKey,
+                    litres = litres,
+                    amount = amount,
+                )
+                repository.saveMonthlyReport(next)
+                pushHistory(
+                    HistoryAction(
+                        labelEn = "monthly report",
+                        labelTa = "மாதாந்திர அறிக்கை",
+                        undo = {
+                            if (previous != null) repository.saveMonthlyReport(previous)
+                            else repository.deleteMonthlyReport(consumerId, monthKey)
+                        },
+                        redo = { repository.saveMonthlyReport(next) },
                     )
                 )
                 say("Monthly report saved.", "மாதாந்திர அறிக்கை சேமிக்கப்பட்டது.")
@@ -195,17 +308,79 @@ class MainViewModel(
             }
         }
 
+    /** Saves several members' monthly totals in one undoable step (photo scan flow). */
+    fun saveMonthlyReports(reports: List<MonthlyReport>) = viewModelScope.launch {
+        if (reports.isEmpty()) return@launch
+        try {
+            val previous = reports.map { next ->
+                monthlyReports.value.find {
+                    it.consumerId == next.consumerId && it.monthKey == next.monthKey
+                }
+            }
+            reports.forEach { repository.saveMonthlyReport(it) }
+            pushHistory(
+                HistoryAction(
+                    labelEn = "monthly reports (${reports.size} members)",
+                    labelTa = "மாதாந்திர அறிக்கைகள் (${reports.size} உறுப்பினர்)",
+                    undo = {
+                        previous.forEachIndexed { index, old ->
+                            val next = reports[index]
+                            if (old != null) repository.saveMonthlyReport(old)
+                            else repository.deleteMonthlyReport(next.consumerId, next.monthKey)
+                        }
+                    },
+                    redo = { reports.forEach { repository.saveMonthlyReport(it) } },
+                )
+            )
+            say(
+                "Monthly report saved for ${reports.size} member(s).",
+                "${reports.size} உறுப்பினருக்கு மாதாந்திர அறிக்கை சேமிக்கப்பட்டது.",
+            )
+        } catch (e: Exception) {
+            say("Could not save monthly report.", "மாதாந்திர அறிக்கையைச் சேமிக்க முடியவில்லை.")
+        }
+    }
+
     fun deleteMonthlyReport(consumerId: Long, monthKey: Long) = viewModelScope.launch {
+        val previous = monthlyReports.value.find {
+            it.consumerId == consumerId && it.monthKey == monthKey
+        }
         repository.deleteMonthlyReport(consumerId, monthKey)
+        if (previous != null) {
+            pushHistory(
+                HistoryAction(
+                    labelEn = "monthly report clear",
+                    labelTa = "மாதாந்திர அறிக்கை நீக்கம்",
+                    undo = { repository.saveMonthlyReport(previous) },
+                    redo = { repository.deleteMonthlyReport(consumerId, monthKey) },
+                )
+            )
+        }
     }
 
     fun addPayment(consumerId: Long, amount: Double, note: String) = viewModelScope.launch {
-        repository.addPayment(consumerId, amount, DateUtils.todayKey(), note)
+        val saved = repository.addPayment(consumerId, amount, DateUtils.todayKey(), note)
+        pushHistory(
+            HistoryAction(
+                labelEn = "payment",
+                labelTa = "பணம் சேமிப்பு",
+                undo = { repository.deletePayment(saved) },
+                redo = { repository.insertPayment(saved) },
+            )
+        )
         say("Payment saved.", "பணம் சேமிக்கப்பட்டது.")
     }
 
     fun deletePayment(payment: Payment) = viewModelScope.launch {
         repository.deletePayment(payment)
+        pushHistory(
+            HistoryAction(
+                labelEn = "payment delete",
+                labelTa = "பணம் நீக்கம்",
+                undo = { repository.insertPayment(payment) },
+                redo = { repository.deletePayment(payment) },
+            )
+        )
         say("Payment deleted.", "பணம் நீக்கப்பட்டது.")
     }
 
