@@ -714,7 +714,7 @@ fun DocumentsScreen(
                 )
             }
         }
-        val allRows = tableRows + totalRow
+        val allRows: List<List<String>> = tableRows + listOf(totalRow)
         val file = writeFile(fileFormat, format1Headers, allRows)
         saveGeneratedDoc(
             file = file,
