@@ -27,18 +27,13 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.ToggleOff
-import androidx.compose.material.icons.outlined.ToggleOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,7 +82,6 @@ import com.milkmanagement.app.ui.components.PillStyle
 import com.milkmanagement.app.ui.components.SecondaryMintButton
 import com.milkmanagement.app.ui.components.StatusPill
 import com.milkmanagement.app.ui.components.showDatePicker
-import com.milkmanagement.app.ui.shareText
 import com.milkmanagement.app.ui.theme.DfError
 import com.milkmanagement.app.ui.theme.DfOnPrimary
 import com.milkmanagement.app.ui.theme.DfOnSurface
@@ -143,7 +137,6 @@ fun ProfileScreen(
     var filterDateKey by remember(consumerId) { mutableStateOf<Long?>(null) }
     var monthDropdownOpen by remember { mutableStateOf(false) }
 
-    var menuOpen by remember { mutableStateOf(false) }
     var showEdit by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showPayDialog by remember { mutableStateOf(false) }
@@ -256,91 +249,6 @@ fun ProfileScreen(
                                     L("Inactive", "நிறுத்தப்பட்டது")
                                 },
                                 style = if (consumer.active) PillStyle.Success else PillStyle.Neutral,
-                            )
-                        }
-                    }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = L("Member options", "உறுப்பினர் விருப்பங்கள்"),
-                                tint = DfOnSurfaceVariant,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                            modifier = Modifier.background(DfSurfaceLowest),
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(L("Edit Member", "திருத்து"), style = DfText.BodyMd) },
-                                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null, tint = DfPrimary) },
-                                onClick = {
-                                    menuOpen = false
-                                    showEdit = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (consumer.active) L("Mark Inactive", "நிறுத்தப்பட்டதாக்கு")
-                                        else L("Mark Active", "இயக்கத்தில் வை"),
-                                        style = DfText.BodyMd,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        if (consumer.active) Icons.Outlined.ToggleOff else Icons.Outlined.ToggleOn,
-                                        contentDescription = null,
-                                        tint = DfPrimary,
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    viewModel.updateConsumer(consumer.copy(active = !consumer.active))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(L("Record Payment", "பணம் பதிவு செய்"), style = DfText.BodyMd) },
-                                leadingIcon = { Icon(Icons.Outlined.Payments, contentDescription = null, tint = DfPrimary) },
-                                onClick = {
-                                    menuOpen = false
-                                    showPayDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(L("Print Statement", "அறிக்கை அச்சிடு"), style = DfText.BodyMd) },
-                                leadingIcon = { Icon(Icons.Outlined.Print, contentDescription = null, tint = DfPrimary) },
-                                onClick = {
-                                    menuOpen = false
-                                    DocumentGenerator.printPdf(context, statementPdf(), "Member Statement")
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(L("Share Summary", "சுருக்கம் பகிர்"), style = DfText.BodyMd) },
-                                leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null, tint = DfPrimary) },
-                                onClick = {
-                                    menuOpen = false
-                                    val summary = buildString {
-                                        appendLine("DairyFlow")
-                                        appendLine("${consumer.memberCode} - ${consumer.name}")
-                                        if (consumer.phone.isNotBlank()) appendLine("Phone: ${consumer.phone}")
-                                        appendLine("Total milk: ${String.format(Locale.US, "%.1f", totalLitresAll)} L")
-                                        appendLine("Total amount: ₹${String.format(Locale.US, "%.0f", totalAmountAll)}")
-                                        appendLine("Paid: ₹${String.format(Locale.US, "%.0f", paidAll)}")
-                                        append("Balance: ₹${String.format(Locale.US, "%.0f", balanceAll)}")
-                                    }
-                                    shareText(context, summary)
-                                },
-                            )
-                            HorizontalDivider(color = DfOutlineVariant)
-                            DropdownMenuItem(
-                                text = { Text(L("Delete Member", "உறுப்பினரை நீக்கு"), style = DfText.BodyMd.copy(color = DfError)) },
-                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = DfError) },
-                                onClick = {
-                                    menuOpen = false
-                                    confirmDelete = true
-                                },
                             )
                         }
                     }

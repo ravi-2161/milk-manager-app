@@ -31,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -77,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.milkmanagement.app.data.Consumer
 import com.milkmanagement.app.data.DateUtils
 import com.milkmanagement.app.data.MonthlyReport
+import com.milkmanagement.app.data.memberDisplayName
 import com.milkmanagement.app.ui.MainViewModel
 import com.milkmanagement.app.ui.components.DairyCard
 import com.milkmanagement.app.ui.components.DairyDatePickerField
@@ -84,7 +84,6 @@ import com.milkmanagement.app.ui.components.DairyHeader
 import com.milkmanagement.app.ui.components.DfDate
 import com.milkmanagement.app.ui.components.L
 import com.milkmanagement.app.ui.components.LocalLanguage
-import com.milkmanagement.app.ui.components.memberName
 import com.milkmanagement.app.ui.components.OutlinedDairyButton
 import com.milkmanagement.app.ui.components.PillStyle
 import com.milkmanagement.app.ui.components.PrimaryDairyButton
@@ -531,9 +530,9 @@ object MonthlyScanParser {
 }
 
 /**
- * Monthly Report section — per-member month totals only.
- * No morning/evening session here; reports use daily entries first and this
- * data only where daily entries are missing.
+ * Monthly Report section — rebuilt to match the daily entry layout exactly:
+ * month card (no session ask), receipt photo card, then Verify Bill Details.
+ * The verify step lists every member with photo-parsed or saved totals filled in.
  */
 @Composable
 private fun MonthlyReportSection(viewModel: MainViewModel) {
@@ -554,22 +553,23 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
 
     val activeMembers = remember(consumers) { consumers.filter { it.active } }
 
-    // Month → photo → verify → save flow.
+    // Month → photo → verify → save flow (same as daily, without session).
     val context = LocalContext.current
     val language = LocalLanguage.current
     val scanErrorNoMembers = if (language == "ta") {
-        "படத்தில் உறுப்பினர்கள் கிடைக்கவில்லை. தெளிவான படம் எடுக்கவும், அல்லது கீழே கைமுறையாக உள்ளிடவும்."
+        "படத்தில் உறுப்பினர்கள் கிடைக்கவில்லை. தெளிவான படம் எடுக்கவும்."
     } else {
-        "No members found in the photo. Try a clearer photo, or enter totals manually below."
+        "No members found in the photo. Try a clearer photo."
     }
     val scanErrorUnreadable = if (language == "ta") {
-        "படத்தைப் படிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும் அல்லது கைமுறையாக உள்ளிடவும்."
+        "படத்தைப் படிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
     } else {
-        "Could not read the photo. Try again or enter totals manually."
+        "Could not read the photo. Try again."
     }
     var scanUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var scanBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var scanPhotoName by remember { mutableStateOf<String?>(null) }
     var scanRunning by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanRows by remember { mutableStateOf<List<MonthlyScanRow>>(emptyList()) }
@@ -578,12 +578,18 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
     val takeScanPicture = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
-        if (success) scanUri = cameraUri
+        if (success) {
+            scanPhotoName = cameraUri?.lastPathSegment
+            scanUri = cameraUri
+        }
     }
     val pickScanImage = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
-        if (uri != null) scanUri = uri
+        if (uri != null) {
+            scanPhotoName = uri.lastPathSegment ?: "report.jpg"
+            scanUri = uri
+        }
     }
 
     LaunchedEffect(scanUri) {
@@ -594,12 +600,9 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
             val (bmp, _) = BillOcrHelper.decodeAndSave(context, uri)
             scanBitmap = bmp
             val (text, _) = BillOcrHelper.recognize(bmp)
-            val parsed = MonthlyScanParser.parse(text, activeMembers)
-            if (parsed.isEmpty()) {
+            scanRows = MonthlyScanParser.parse(text, activeMembers)
+            if (scanRows.isEmpty()) {
                 scanError = scanErrorNoMembers
-            } else {
-                scanRows = parsed
-                verifying = true
             }
         } catch (_: Exception) {
             scanError = scanErrorUnreadable
@@ -612,13 +615,6 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
     val reportsForMonth = remember(monthlyReports, monthKey) {
         monthlyReports.filter { it.monthKey == monthKey }.associateBy { it.consumerId }
     }
-    val totalLitres = reportsForMonth.values.sumOf { it.litres }
-    val totalAmount = reportsForMonth.values.sumOf { it.amount }
-    val membersWithDaily = remember(entries, monthKey) {
-        entries.filter { DateUtils.monthOf(it.dateKey) == monthKey }
-            .map { it.consumerId }
-            .toSet()
-    }
 
     Column(
         modifier = Modifier
@@ -627,6 +623,8 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Card 1: Report Month — same shape as the daily Collection Date card,
+        // with the session ask removed.
         DairyCard(contentPadding = 16.dp) {
             Text(text = L("Report Month", "அறிக்கை மாதம்"), style = DfText.LabelLg)
             Spacer(Modifier.height(6.dp))
@@ -634,24 +632,27 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 46.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(DfSurfaceLow)
+                        .background(DfSurfaceLowest)
                         .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
                         .clickable { monthDropdownOpen = true }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = DfDate.monthYearFull(monthKey),
-                        style = DfText.BodyMd,
-                        modifier = Modifier.weight(1f),
+                        style = DfText.BodyLg.copy(fontFeatureSettings = "tnum"),
+                        color = DfOnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = null,
+                        imageVector = Icons.Outlined.CalendarMonth,
+                        contentDescription = L("Pick month", "மாதத்தைத் தேர்ந்தெடு"),
                         tint = DfOnSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 DropdownMenu(
@@ -670,10 +671,177 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
                     }
                 }
             }
+        }
+
+        // Card 2: Milk Receipt Photo — same card as the daily entry.
+        DairyCard(contentPadding = 16.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = L("Milk Receipt Photo", "பால் ரசீது படம்"),
+                    style = DfText.TitleMd,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                if (scanBitmap != null && !scanRunning) {
+                    StatusPill(
+                        text = L("Receipt Uploaded", "ரசீது சேர்க்கப்பட்டது"),
+                        style = PillStyle.Success,
+                        icon = Icons.Outlined.CheckCircle,
+                    )
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
-            HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
+
+            when {
+                scanRunning -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = DfSecondary.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, DfOutlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = DfPrimary,
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = L(
+                                    "Reading receipt details...",
+                                    "ரசீது விவரங்களைப் படிக்கிறது...",
+                                ),
+                                style = DfText.BodyMd.copy(color = DfOnSecondary),
+                            )
+                        }
+                    }
+                }
+
+                scanBitmap != null -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, DfOutlineVariant, RoundedCornerShape(12.dp))
+                            .background(DfSurfaceLow),
+                    ) {
+                        Image(
+                            bitmap = scanBitmap!!.asImageBitmap(),
+                            contentDescription = L(
+                                "Uploaded milk receipt",
+                                "பதிவேற்றிய பால் ரசீது",
+                            ),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(192.dp),
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(DfSurfaceLowest)
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = scanPhotoName ?: "report.jpg",
+                                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    scanBitmap = null
+                                    scanPhotoName = null
+                                    scanRows = emptyList()
+                                    scanError = null
+                                },
+                            ) {
+                                Text(
+                                    text = L("Remove", "நீக்கு"),
+                                    style = DfText.LabelSm.copy(color = DfError),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DfSurface)
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = DfOutline,
+                                    style = Stroke(
+                                        width = 2.dp.toPx(),
+                                        pathEffect = PathEffect.dashPathEffect(
+                                            floatArrayOf(12f, 10f), 0f
+                                        ),
+                                    ),
+                                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+                                )
+                            }
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(DfSecondary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = DfPrimary,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            Text(
+                                text = L("Upload Milk Receipt", "பால் ரசீதைப் பதிவேற்று"),
+                                style = DfText.TitleMd,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                text = L(
+                                    "Take a clear photo of the slip to auto-fill member details.",
+                                    "உறுப்பினர் விவரங்களை தானாக நிரப்ப ரசீதின் தெளிவான படத்தை எடுக்கவும்.",
+                                ),
+                                style = DfText.BodyMd.copy(color = DfOnSurfaceVariant),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+
+            scanError?.let { message ->
+                Spacer(Modifier.height(8.dp))
+                Text(message, style = DfText.LabelSm.copy(color = DfError))
+            }
+
             Spacer(Modifier.height(12.dp))
-            // Month first, then photo: scan the sheet to pre-fill each member's totals.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -696,59 +864,45 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedDairyButton(
-                    text = L("Gallery", "கேலரி"),
+                    text = L("Select from Gallery", "கேலரி தேர்வு"),
                     leadingIcon = Icons.Outlined.PhotoLibrary,
                     enabled = !scanRunning,
                     onClick = { pickScanImage.launch("image/*") },
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (scanRunning) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = L("Reading the photo…", "படம் படிக்கப்படுகிறது…"),
-                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                    )
-                }
-            }
-            scanError?.let { message ->
-                Spacer(Modifier.height(8.dp))
-                Text(message, style = DfText.LabelSm.copy(color = DfError))
-            }
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(thickness = 1.dp, color = DfOutlineVariant)
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MonthlyTotalTile(
-                    label = L("Saved Litres", "சேமித்த லிட்டர்"),
-                    value = String.format(Locale.US, "%.1f L", totalLitres),
-                    modifier = Modifier.weight(1f),
-                )
-                MonthlyTotalTile(
-                    label = L("Saved Amount", "சேமித்த தொகை"),
-                    value = String.format(Locale.US, "₹%.0f", totalAmount),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = L(
-                    "Enter each member's month total — no morning/evening session here. Reports use daily entries first; monthly data is used only when daily entries are missing.",
-                    "ஒவ்வொரு உறுப்பினரின் மாத மொத்தத்தை உள்ளிடவும் — இங்கு காலை/மாலை நேரம் இல்லை. அறிக்கைகள் முதலில் தினசரி பதிவைப் பயன்படுத்தும்; தினசரி பதிவு இல்லாதபோது மாதாந்திர தரவு பயன்படும்.",
-                ),
-                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-            )
         }
+
+        // Primary action — same Verify Bill Details step as the daily entry.
+        PrimaryDairyButton(
+            text = L("Verify Bill Details", "பில் விவரங்களைச் சரிபார்"),
+            trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+            enabled = !scanRunning,
+            onClick = {
+                // Every member appears in the verify step: photo-parsed values
+                // first, then saved totals, then blank rows for manual entry.
+                scanError = null
+                val parsedById = scanRows.associateBy { it.consumerId }
+                scanRows = activeMembers.map { member ->
+                    parsedById[member.id]
+                        ?: reportsForMonth[member.id]?.let { existing ->
+                            MonthlyScanRow(
+                                consumerId = member.id,
+                                label = "${member.memberCode} · ${memberDisplayName(language, member.name, member.nameTa)}",
+                                litres = numText(existing.litres),
+                                amount = numText(existing.amount),
+                            )
+                        }
+                        ?: MonthlyScanRow(
+                            consumerId = member.id,
+                            label = "${member.memberCode} · ${memberDisplayName(language, member.name, member.nameTa)}",
+                            litres = "",
+                            amount = "",
+                        )
+                }
+                verifying = true
+            },
+        )
 
         if (activeMembers.isEmpty()) {
             Text(
@@ -760,56 +914,46 @@ private fun MonthlyReportSection(viewModel: MainViewModel) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 24.dp),
-            )
-        }
-
-        activeMembers.forEach { member ->
-            MonthlyMemberCard(
-                memberName = memberName(member.name, member.nameTa),
-                memberCode = member.memberCode,
-                existing = reportsForMonth[member.id],
-                hasDaily = member.id in membersWithDaily,
-                onSave = { litres, amount ->
-                    viewModel.saveMonthlyReport(member.id, monthKey, litres, amount)
-                },
-                onClear = { viewModel.deleteMonthlyReport(member.id, monthKey) },
+                    .padding(top = 8.dp),
             )
         }
 
         Spacer(Modifier.height(8.dp))
     }
 
-    // Verify step: photo on top, editable parsed rows, then save for the selected month.
-    if (verifying && scanBitmap != null) {
+    // Verify step: photo on top when there is one, editable rows, then save.
+    if (verifying) {
         MonthlyScanVerifyDialog(
-            bitmap = scanBitmap!!,
+            bitmap = scanBitmap,
             rows = scanRows,
             monthKey = monthKey,
             onRowsChange = { scanRows = it },
-            onDismiss = {
-                verifying = false
-                scanRows = emptyList()
-                scanBitmap = null
-            },
+            onDismiss = { verifying = false },
             onConfirm = { reports ->
+                // Save the rows with values; blanked rows clear their old totals.
+                val rowIds = scanRows.map { it.consumerId }.toSet()
+                val savedIds = reports.map { it.consumerId }.toSet()
                 viewModel.saveMonthlyReports(reports)
+                (rowIds - savedIds).forEach { id ->
+                    viewModel.deleteMonthlyReport(id, monthKey)
+                }
                 verifying = false
                 scanRows = emptyList()
                 scanBitmap = null
+                scanPhotoName = null
+                scanError = null
             },
         )
     }
 }
 
 /**
- * Verify dialog of the monthly scan flow: shows the captured photo and the parsed
- * rows, each editable, then saves them for the chosen month. Only real members and
- * numbers read from the photo appear here.
+ * Verify dialog of the monthly scan flow: shows the captured photo (when there
+ * is one) and the editable member rows, then saves them for the chosen month.
  */
 @Composable
 private fun MonthlyScanVerifyDialog(
-    bitmap: Bitmap,
+    bitmap: Bitmap?,
     rows: List<MonthlyScanRow>,
     monthKey: Long,
     onRowsChange: (List<MonthlyScanRow>) -> Unit,
@@ -844,22 +988,24 @@ private fun MonthlyScanVerifyDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = L("Scanned photo", "ஸ்கேன் செய்த படம்"),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-                Text(
-                    text = L(
-                        "Check each row against the photo and correct anything wrong before saving.",
-                        "படத்துடன் ஒவ்வொரு வரியையும் சரிபார்த்து, தவறு இருந்தால் சரிசெய்து சேமிக்கவும்.",
-                    ),
-                    style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                )
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = L("Scanned photo", "ஸ்கேன் செய்த படம்"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Text(
+                        text = L(
+                            "Check each row against the photo and correct anything wrong before saving.",
+                            "படத்துடன் ஒவ்வொரு வரியையும் சரிபார்த்து, தவறு இருந்தால் சரிசெய்து சேமிக்கவும்.",
+                        ),
+                        style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
+                    )
+                }
                 rows.forEachIndexed { index, row ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -944,182 +1090,6 @@ private fun MonthlyScanVerifyDialog(
             }
         },
     )
-}
-
-@Composable
-private fun MonthlyTotalTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = DfSurfaceLow,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = label,
-                style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = value,
-                style = DfText.TitleMd.copy(fontFeatureSettings = "tnum"),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MonthlyMemberCard(
-    memberName: String,
-    memberCode: String,
-    existing: MonthlyReport?,
-    hasDaily: Boolean,
-    onSave: (Double, Double) -> Unit,
-    onClear: () -> Unit,
-) {
-    var litresText by remember(existing) {
-        mutableStateOf(existing?.let { numText(it.litres) } ?: "")
-    }
-    var amountText by remember(existing) {
-        mutableStateOf(existing?.let { numText(it.amount) } ?: "")
-    }
-    var savedTick by remember(existing) { mutableStateOf(existing != null) }
-
-    DairyCard(contentPadding = 14.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(
-                    text = memberName,
-                    style = DfText.TitleMd,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                val dailyExistsText = L("daily entries exist", "தினசரி பதிவு உள்ளது")
-                val sub = if (hasDaily) "$memberCode · $dailyExistsText" else memberCode
-                Text(
-                    text = sub,
-                    style = DfText.LabelSm.copy(color = DfOnSurfaceVariant),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (savedTick && existing != null) {
-                StatusPill(
-                    text = L("Saved", "சேமிக்கப்பட்டது"),
-                    style = PillStyle.Success,
-                    icon = Icons.Outlined.CheckCircle,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedTextField(
-                value = litresText,
-                onValueChange = {
-                    litresText = it
-                    savedTick = false
-                },
-                label = { Text(L("Litres", "லிட்டர்")) },
-                placeholder = { Text("0.0") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = DfPrimary,
-                    unfocusedBorderColor = DfOutlineVariant,
-                    focusedContainerColor = DfSurfaceLow,
-                    unfocusedContainerColor = DfSurfaceLow,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = {
-                    amountText = it
-                    savedTick = false
-                },
-                label = { Text(L("Amount ₹", "தொகை ₹")) },
-                placeholder = { Text("0") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = DfPrimary,
-                    unfocusedBorderColor = DfOutlineVariant,
-                    focusedContainerColor = DfSurfaceLow,
-                    unfocusedContainerColor = DfSurfaceLow,
-                ),
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = {
-                    val litres = litresText.trim().replace(',', '.').toDoubleOrNull()
-                    val amount = amountText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
-                    if (litres != null && litres >= 0.0) {
-                        onSave(litres, amount)
-                        savedTick = true
-                    }
-                },
-                enabled = litresText.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DfPrimary,
-                    contentColor = DfOnPrimary,
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = L("Save Monthly Data", "மாதாந்திர தரவைச் சேமி"),
-                    style = DfText.LabelLg.copy(color = DfOnPrimary),
-                    maxLines = 1,
-                )
-            }
-            if (existing != null) {
-                TextButton(onClick = {
-                    onClear()
-                    litresText = ""
-                    amountText = ""
-                    savedTick = false
-                }) {
-                    Text(
-                        text = L("Clear", "நீக்கு"),
-                        style = DfText.LabelSm.copy(color = DfError),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
